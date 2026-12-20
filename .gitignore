@@ -1,0 +1,7 @@
+# runtime lock file used by server.py (not data)
+data/.lock
+
+# python / macOS noise
+__pycache__/
+*.pyc
+.DS_Store

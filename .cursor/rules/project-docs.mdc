@@ -1,0 +1,16 @@
+---
+description: Keep the project documentation (docs/PROJECT.md, docs/OPTIMIZER.md, README.md) in sync with changes
+alwaysApply: true
+---
+
+# Project documentation
+
+- Start a new conversation about TeamBalance by reading `docs/PROJECT.md` (goal, data model, rules, decision log, backlog).
+  The optimizer's math is in `docs/OPTIMIZER.md`.
+- Whenever you change behaviour, **update the docs in the same turn**:
+  - cost function / weights / search → `docs/OPTIMIZER.md` (formulas, parameter table) and the summary in `README.md`;
+  - data model, UI behaviour, parsing rules, new decisions → `docs/PROJECT.md` (add a row to the decision log, update backlog);
+  - always explain the logic in plain words next to the formulas.
+- Keep `tests/optimizer.test.js` passing: `node tests/optimizer.test.js`
+  (or `/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/optimizer.test.js`).
+- Never run tests against the real `data/`; use a temporary copy of the project.

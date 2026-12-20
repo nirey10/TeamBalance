@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeamBalance</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">⚽</span>
+      <h1>TeamBalance</h1>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="teams" type="button">🏆 Teams</button>
+      <button class="tab" role="tab" data-tab="players" type="button">👥 Players <span class="count" id="totalCount">0</span></button>
+    </nav>
+
+    <span id="saveStatus" class="save-status muted">Loading…</span>
+  </header>
+
+  <!-- ===================== TEAMS TAB ===================== -->
+  <main id="tab-teams" class="page" hidden>
+    <div class="toolbar">
+      <div>
+        <h2>Today's teams</h2>
+        <p id="summary" class="muted"></p>
+      </div>
+      <div class="toolbar-actions">
+        <button id="settingsBtn" class="btn btn-ghost" type="button">⚙ Settings</button>
+        <button id="reshuffleBtn" class="btn btn-ghost" type="button" title="Run the optimizer again for a different, equally balanced split" hidden>🔀 Re-balance</button>
+        <button id="copyBtn" class="btn btn-ghost" type="button" hidden>📋 Copy for WhatsApp</button>
+        <button id="createTeamsBtn" class="btn btn-primary" type="button">✨ Create teams</button>
+      </div>
+    </div>
+
+    <div id="teamsMessage"></div>
+    <div id="teamsView">
+      <div class="teams-grid" id="teamsGrid"></div>
+    </div>
+    <div id="teamsEmpty" class="empty big">
+      <div class="big-emoji">🏟️</div>
+      <p><strong>No teams yet</strong></p>
+      <p class="muted">Click “Create teams”, paste the list from the group chat, and the teams are drawn at random.</p>
+    </div>
+  </main>
+
+  <!-- ===================== PLAYERS TAB ===================== -->
+  <main id="tab-players" class="page" hidden>
+    <div class="columns">
+      <section class="column">
+        <div class="column-head">
+          <h2>Players <span class="count" id="playersCount">0</span></h2>
+          <button class="btn btn-small" data-add="player" type="button">+ Add player</button>
+        </div>
+        <div class="list" id="playersList"></div>
+      </section>
+
+      <section class="column">
+        <div class="column-head">
+          <h2>Goalkeepers <span class="count" id="keepersCount">0</span></h2>
+          <button class="btn btn-small" data-add="goalkeeper" type="button">+ Add goalkeeper</button>
+        </div>
+        <div class="list" id="keepersList"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Create teams dialog: paste the list -->
+  <dialog id="createDialog" class="wide">
+    <div class="dialog-body">
+      <div class="dialog-title">
+        <h3>Create teams</h3>
+        <button class="btn btn-ghost btn-small" id="createClose" type="button">✕</button>
+      </div>
+      <label class="field">
+        <span>Paste the list <span class="muted small">(only what is under “רשימה עדכנית” is used)</span></span>
+        <textarea id="listText" rows="9" dir="auto" spellcheck="false"
+                  placeholder="***רשימה עדכנית***&#10;1.אושר&#10;2.לוגסי&#10;3.חשאי&#10;…"></textarea>
+      </label>
+
+      <div id="parseSummary" class="muted"></div>
+      <div id="parseChips" class="chips"></div>
+      <div id="parseDetails" class="details"></div>
+      <div id="parseWarning"></div>
+
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" id="createCancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="createConfirm" type="button" disabled>⚖️ Create balanced teams</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Settings dialog -->
+  <dialog id="settingsDialog">
+    <form method="dialog" class="dialog-body" id="settingsForm">
+      <h3>General settings</h3>
+      <label class="field">
+        <span>Number of teams</span>
+        <input type="number" id="numTeams" min="1" max="50" required>
+      </label>
+      <label class="field">
+        <span>Players per team</span>
+        <input type="number" id="teamSize" min="1" max="50" required>
+      </label>
+      <p class="muted small">Goalkeepers are not assigned to teams.</p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
+        <button class="btn btn-primary" value="save" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Score of a temporary player (opened by clicking the score next to their name) -->
+  <dialog id="guestDialog">
+    <div class="dialog-body">
+      <h3 id="guestTitle">Score</h3>
+      <div id="guestBody"></div>
+      <div class="dialog-actions">
+        <button class="btn btn-primary" id="guestDone" type="button">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- "Are you sure?" dialog (delete, discard edits, ...) -->
+  <dialog id="confirmDialog">
+    <form method="dialog" class="dialog-body">
+      <h3 id="confirmTitle">Are you sure?</h3>
+      <p id="confirmText" class="muted"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" id="confirmNo" value="no" type="submit" autofocus>Cancel</button>
+        <button class="btn btn-danger" id="confirmYes" value="yes" type="submit">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/optimizer.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+---
+description: How to parse a pasted attendance list (WhatsApp style, Hebrew) into the TeamBalance players CSV
+alwaysApply: true
+---
+
+# Importing players from a pasted list
+
+When the user pastes a list of names (usually Hebrew, with numbers, emojis and headlines) and wants the
+**permanent player list** updated, use the script. **Do not edit `data/players.csv` by hand.**
+
+```bash
+python3 tools/import_players.py <<'EOF'
+<paste the user's text here, unchanged>
+EOF
+```
+
+Ground rules (implemented in `listparse.py`, shared with the web app's "Create teams" box):
+
+- The list starts after the header **"רשימה עדכנית"** (also `**רשימה עדכנית**`, `***...***`, or plain).
+  Text before it is ignored.
+- Only **numbered lines** are names. The list **ends at the next headline** (e.g. `**מזמינים**`, "מי עוד"):
+  names below it are NOT read. Blank and emoji-only lines are ignored. A later "רשימה עדכנית" starts a new list.
+- Keep **only the Hebrew name**: no number, no "?", no notes in parentheses, and strip the word **"גופיות"**
+  wherever it appears ("אבים (גופיות)" / "אבים גופיות" -> "אבים").
+- Skip free slots ("***פנוי***").
+- A name with the word **"חבר"** ("חבר עידו") is a **temporary guest**: not a permanent player and has no
+  scores. The import script never stores guests; the web app lets them play in that day's teams only.
+  Duplicate guest names are numbered ("חבר עידו", "חבר עידו 2").
+- Permanent names must be **unique**. Default is add-only: existing players keep their stats; new ones get all
+  scores **unset** (blank in the CSV), role `player`. Goalkeepers are set by the user in the UI.
+- Aliases live in `ALIASES` in `listparse.py` ("ניר הרגיל" is "ניר"). Add new ones there when the user says so.
+- Use `--replace` only if the user asks for the list to be exactly the pasted one; `--dry-run` to preview.
+
+After running, tell the user what was added / renamed / removed. The running server reads the CSV on
+every request, so just ask the user to refresh the page (no restart needed).
