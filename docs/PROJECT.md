@@ -72,6 +72,9 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
 - Players tab: rating bars 1–10 per stat, key-player toggle, delete asks for confirmation. No "make goalkeeper/player" buttons
   (roles don't change).
 - Settings (teams count, team size) are saved to `data/settings.csv`.
+- **Layout of the Teams tab**: only *Settings* in the top bar; a big main **✨ Create teams** button right under it; the scoreboard; then
+  **🔀 Re-balance** and **📋 Copy for WhatsApp** in a row directly above the teams. Re-balance always gives a *different* split than the one shown
+  (almost as good; see OPTIMIZER.md).
 
 ## 5. Team balancing (summary — see OPTIMIZER.md)
 
@@ -101,6 +104,7 @@ Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 | Added **overall** = mean(attack, defense, physicality) and a **uniformity** cost (SD of overall inside each team, compared between teams, weight 0.2) | equal totals can hide different distributions, e.g. 4,4,4,4,4 vs 2,2,6,6,4 |
 | Overall badge next to every player; temporary players have ONE overall score that is never empty: default = average overall of the players, editable (bar / number / reset) in the create dialog and later by clicking the badge in the Teams tab | the optimizer needs a strength for everybody; guests are friends, so a single number is enough, and a sensible default avoids blocking the flow (supersedes the earlier "categories or overall, block if missing" idea) |
 | Big scoreboard: team totals + match level + evenness | to anticipate the level of the football and whether the match is fair at a glance |
+| Create teams = big main button; Re-balance + Copy next to the results; Re-balance excludes the current split (picks another within 0.05 cost) | the main action should be obvious, result actions belong to the result, and Re-balance must visibly change something |
 
 ## 8. Backlog / ideas
 

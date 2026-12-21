@@ -398,3 +398,9 @@ button.link { appearance: none; border: none; background: none; color: var(--pri
 
 .ovr-input:disabled { background: #f1f5f9; color: #64748b; }
 .score-editor .stat-rows { margin-top: 4px; }
+
+/* ---- main "Create teams" button + actions next to the results ---- */
+.btn-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; padding: 16px 24px; margin-bottom: 18px; border-radius: 16px; box-shadow: 0 8px 22px rgba(79,70,229,.28); }
+.btn-hero .hero-main { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+.btn-hero .hero-sub { font-size: 13px; font-weight: 500; opacity: .85; }
+.results-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }

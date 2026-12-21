@@ -30,20 +30,27 @@
       </div>
       <div class="toolbar-actions">
         <button id="settingsBtn" class="btn btn-ghost" type="button">⚙ Settings</button>
-        <button id="reshuffleBtn" class="btn btn-ghost" type="button" title="Run the optimizer again for a different, equally balanced split" hidden>🔀 Re-balance</button>
-        <button id="copyBtn" class="btn btn-ghost" type="button" hidden>📋 Copy for WhatsApp</button>
-        <button id="createTeamsBtn" class="btn btn-primary" type="button">✨ Create teams</button>
       </div>
     </div>
 
+    <!-- the main action -->
+    <button id="createTeamsBtn" class="btn btn-primary btn-hero" type="button">
+      <span class="hero-main">✨ Create teams</span>
+      <span class="hero-sub">paste the list from the group chat — balanced teams in one click</span>
+    </button>
+
     <div id="teamsMessage"></div>
     <div id="teamsView">
+      <div class="results-actions">
+        <button id="reshuffleBtn" class="btn btn-ghost" type="button" title="Run the optimizer again for a different, equally balanced split">🔀 Re-balance</button>
+        <button id="copyBtn" class="btn btn-ghost" type="button">📋 Copy for WhatsApp</button>
+      </div>
       <div class="teams-grid" id="teamsGrid"></div>
     </div>
     <div id="teamsEmpty" class="empty big">
       <div class="big-emoji">🏟️</div>
       <p><strong>No teams yet</strong></p>
-      <p class="muted">Click “Create teams”, paste the list from the group chat, and the teams are drawn at random.</p>
+      <p class="muted">Click “Create teams”, paste the list from the group chat, and balanced teams are built for you.</p>
     </div>
   </main>
 

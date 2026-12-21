@@ -42,6 +42,8 @@
     iterations: 40,       // shake + re-converge rounds per seed
     perturbSwaps: 2,      // random swaps per shake
     seed: null,           // base random seed (null = random each run)
+    exclude: null,        // splits (arrays of teams of ids) NOT to return again, e.g. the current teams ("Re-balance")
+    varietyTolerance: 0.05, // an alternative split is accepted when its cost is at most this much above the best
   };
   const EPS = 1e-9;
 
@@ -228,29 +230,49 @@
 
     const data = prepare(people, o);
     const baseSeed = o.seed != null ? o.seed >>> 0 : (Math.random() * 4294967296) >>> 0;
-    let best = null;
+
+    // every converged split we meet, once (teams are interchangeable, so the key ignores their order)
+    const keyOf = (teamsOfIds) => teamsOfIds.map((t) => t.slice().sort().join(",")).sort().join("|");
+    const seen = new Map();
+    const record = (cost, assign) => {
+      const t = Array.from({ length: T }, () => []);
+      assign.forEach((team, p) => t[team].push(people[p].id));
+      const key = keyOf(t);
+      if (!seen.has(key) || cost < seen.get(key).cost) seen.set(key, { key, cost, assign: assign.slice() });
+    };
 
     for (let s = 0; s < o.seeds; s++) {
       const rng = mulberry32(baseSeed + Math.imul(s + 1, 2654435761));
       let st = makeState(data, T, initialAssign(data, T, rng));
       let local = { cost: localSearch(st, data, o), assign: st.assign.slice() };
+      record(local.cost, local.assign);
 
       for (let it = 0; it < o.iterations; it++) {
         perturb(st, data, rng, o.perturbSwaps);
         const c = localSearch(st, data, o);
+        record(c, st.assign);
         if (c <= local.cost + 1e-12) local = { cost: c, assign: st.assign.slice() };
         else st = makeState(data, T, local.assign.slice());    // worse: go back to the best of this seed
       }
+    }
 
-      if (!best || local.cost < best.cost - EPS || (Math.abs(local.cost - best.cost) <= EPS && rng() < 0.5)) {
-        best = { cost: local.cost, assign: local.assign, rng };
-      }
+    const rng = mulberry32(baseSeed ^ 0x9E3779B9);
+    const ranked = [...seen.values()].sort((a, b) => a.cost - b.cost);
+    let best = ranked[0];
+    const banned = new Set((o.exclude || []).map(keyOf));
+    if (banned.size && banned.has(best.key)) {
+      // "Re-balance": the best split is the one already shown -> offer another one that is almost as good
+      const pool = ranked.filter((c) => !banned.has(c.key) && c.cost <= ranked[0].cost + o.varietyTolerance);
+      if (pool.length) best = pool[Math.floor(rng() * pool.length)];
+    } else {
+      const ties = ranked.filter((c) => c.cost <= ranked[0].cost + EPS);       // equally good: pick one at random
+      best = ties[Math.floor(rng() * ties.length)];
     }
 
     const teams = Array.from({ length: T }, () => []);
     best.assign.forEach((t, p) => teams[t].push(people[p].id));
-    teams.forEach((t) => shuffle(t, best.rng));          // don't list people in the order the search found them
-    return { teams, cost: best.cost, seeds: o.seeds, iterations: o.iterations };
+    teams.forEach((t) => shuffle(t, rng));               // don't list people in the order the search found them
+    return { teams, cost: best.cost, seeds: o.seeds, iterations: o.iterations, alternatives: ranked.length };
   }
 
   // A player's overall score:

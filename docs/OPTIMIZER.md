@@ -102,8 +102,11 @@ For each of **8 seeds** (independent restarts, each with its own random numbers)
 3. **Iterations (escape local minima)**: **40 times** shake the result with 2 random swaps, converge again, keep the
    new result if it is not worse, otherwise go back to the best one of this seed.
 
-The best result over all seeds wins; ties are broken randomly (that is why **Re-balance** gives a different split of
-the same quality). Within a team the order of players is shuffled.
+Every converged split met during the search is remembered; the cheapest one wins (ties are broken randomly).
+**Re-balance** passes the teams currently on screen as `exclude`: if the best split is the one already shown, it picks at random
+among the other splits whose cost is within `varietyTolerance` (0.05) of the best. Measured on 60 random rosters: a different split
+in 59/60 cases, on average +0.02 cost (max +0.054), key spread intact every time, and 5 consecutive re-balances changed the teams
+297/300 times. Within a team the order of players is shuffled.
 Typical run: 25 players / 3 teams ≈ 30 ms.
 
 ## 5. Parameters (`TeamOptimizer.DEFAULTS`)
@@ -117,6 +120,8 @@ Typical run: 25 players / 3 teams ≈ 30 ms.
 | `seeds` | 8 | independent restarts |
 | `iterations` | 40 | shake + re-converge rounds per seed |
 | `perturbSwaps` | 2 | random swaps per shake |
+| `exclude` | null | splits to avoid returning (the current teams, for Re-balance) |
+| `varietyTolerance` | 0.05 | how much worse than the best an alternative split may be |
 | `seed` | null | fixed random seed → reproducible result (used by tests) |
 
 ### How `uniformWeight` was chosen

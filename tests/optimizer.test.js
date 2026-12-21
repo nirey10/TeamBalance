@@ -130,6 +130,26 @@ ok(JSON.stringify(same1.teams) === JSON.stringify(same2.teams), "same seed -> sa
 const variety = new Set(Array.from({ length: 12 }, () => JSON.stringify(TO.optimize(people18, 3).teams.map((t) => t.slice().sort())))).size;
 ok(variety > 1, `different runs give different (equally good) splits: ${variety} different in 12 runs`);
 
+// ---- 4b. Re-balance: a different split, almost as good, key spread intact ----
+{
+  const keyOf = (teams) => teams.map((x) => x.slice().sort().join(",")).sort().join("|");
+  let changed = 0, near = true, keysKept = true, N = 15;
+  for (let c = 0; c < N; c++) {
+    const ps = makePeople(18, 3 + (c % 4), 300 + c), by = byId(ps);
+    const best = TO.optimize(ps, 3, { seed: c });
+    const alt = TO.optimize(ps, 3, { seed: c + 500, exclude: [best.teams] });
+    if (keyOf(alt.teams) !== keyOf(best.teams)) changed++;
+    if (alt.cost > best.cost + TO.DEFAULTS.varietyTolerance + 1e-9) near = false;
+    const kc = alt.teams.map((x) => x.filter((id) => by.get(id).key_player).length);
+    if (!kc.every(idealKeys(kc.reduce((a, b) => a + b, 0), 3))) keysKept = false;
+  }
+  ok(changed >= N - 1, `re-balance (exclude the current teams) returns a different split in ${changed}/${N} cases`);
+  ok(near, "the different split costs at most varietyTolerance more than the best");
+  ok(keysKept, "and the key players are still spread evenly");
+  const two = makePeople(2, 0, 1);
+  ok(TO.optimize(two, 2, { exclude: [[[two[0].id], [two[1].id]]] }).teams.flat().length === 2, "re-balance still works when no alternative exists");
+}
+
 // ---- 5. speed ----
 const big = makePeople(25, 5, 99);
 const t0 = Date.now(); TO.optimize(big, 3); const ms = Date.now() - t0;

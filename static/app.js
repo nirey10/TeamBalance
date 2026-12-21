@@ -445,9 +445,9 @@
   // Split everyone into the configured number of teams with the optimizer (static/optimizer.js):
   // balances attack / defense / physicality / selfishness across teams and spreads the key players.
   // Short on players? No problem: e.g. 16 players in 3 teams -> 6 / 5 / 5.
-  function buildTeams(ids) {
+  function buildTeams(ids, options = {}) {
     const people = ids.map(personById).filter(Boolean);
-    teams = TeamOptimizer.optimize(people, state.settings.num_teams).teams;
+    teams = TeamOptimizer.optimize(people, state.settings.num_teams, options).teams;
     edited = false;
     selectedId = null;
     saveSession();
@@ -464,7 +464,7 @@
       message: "Your manual changes to the current teams will be lost.",
       yes: "Re-balance", danger: false,
     }))) return;
-    buildTeams(ids);
+    buildTeams(ids, { exclude: [teams] });      // always a different split than the one on screen, almost as good
   }
 
   function guestTitle(p) {
@@ -573,8 +573,6 @@
 
     $("#teamsEmpty").hidden = !!teams;
     $("#teamsView").hidden = !teams;
-    $("#reshuffleBtn").hidden = !teams;
-    $("#copyBtn").hidden = !teams;
     renderSummary();
     if (!teams) return;
 
