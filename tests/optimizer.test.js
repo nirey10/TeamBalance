@@ -82,39 +82,39 @@ for (let c = 0; c < 6; c++) {
 }
 ok(bruteOk, "matches the brute-force optimum on small cases (8 players, 2 teams)" + bruteInfo);
 
-// ---- 3b. overall score and uniformity of the distribution inside teams ----
-ok(TO.overall({ attack: 3, defense: 6, physicality: 9, selfishness: 10 }) === 6, "overall = mean(attack, defense, physicality); selfishness is not part of it");
-ok(TO.overall({ attack: 4, defense: null, physicality: 8 }) === 6 && TO.overall({}) === null, "overall ignores unset components (null when none is set)");
+// ---- 3b. averages only: total points, team size and score spread are not part of the cost ----
+ok(TO.rating({ attack: 3, defense: 6, physicality: 9, selfishness: 10 }) === 6 && TO.rating({ attack: 4, defense: null, physicality: 8 }) === 6 && TO.rating({}) === null,
+   "rating (used only for the UI's match level) = mean of attack/defense/physicality that are set; selfishness not included");
+ok(TO.peak({ attack: 3, defense: 6, physicality: 9, selfishness: 10 }) === 9 && TO.peak({ attack: 4, defense: null, physicality: 2 }) === 4 && TO.peak({ selfishness: 9 }) === null,
+   "peak (UI's 'match level (max)') = best of attack/defense/physicality that are set; selfishness not included");
 {
-  // the example from the brief: same team totals, different distribution. All other stats are equal.
+  // same team averages, very different distribution inside the teams: the cost is identical (no "uniformity" term)
   const scores = [4, 4, 4, 4, 4, 2, 2, 6, 6, 4];
   const ps = scores.map((v, i) => ({ id: "u" + i, attack: v, defense: v, physicality: v, selfishness: 5, key_player: false }));
-  const flat = [["u0", "u1", "u2", "u3", "u4"], ["u5", "u6", "u7", "u8", "u9"]];        // 4,4,4,4,4 | 2,2,6,6,4
-  const mixed = [["u0", "u1", "u5", "u7", "u9"], ["u2", "u3", "u4", "u6", "u8"]];       // 4,4,2,6,4 | 4,4,4,2,6
-  const w0 = { uniformWeight: 0 };
-  ok(Math.abs(TO.evaluate(ps, flat, w0) - TO.evaluate(ps, mixed, w0)) < 1e-9, "without the uniformity term both splits cost the same (same totals)");
-  ok(TO.evaluate(ps, flat) > TO.evaluate(ps, mixed) + 0.05, `with the uniformity term the lopsided split costs more (${TO.evaluate(ps, flat).toFixed(3)} vs ${TO.evaluate(ps, mixed).toFixed(3)})`);
-  const best = TO.optimize(ps, 2, { seed: 5 });
-  const dd = TO.describe(best.teams.map((t) => t.map((id) => ps.find((p) => p.id === id))));
-  ok(Math.abs(dd.teams[0].overallSd - dd.teams[1].overallSd) < 0.3, `optimizer picks teams with equal spread (SDs ${dd.teams.map((t) => t.overallSd.toFixed(2))})`);
-  const w2 = { uniformWeight: 2 }, a = TO.evaluate(ps, flat, w2) - TO.evaluate(ps, mixed, w2), b = TO.evaluate(ps, flat) - TO.evaluate(ps, mixed);
-  ok(a > b * 5, "a bigger uniformWeight makes the penalty proportionally larger");
+  const flat = [["u0", "u1", "u2", "u3", "u4"], ["u5", "u6", "u7", "u8", "u9"]];      // 4,4,4,4,4 | 2,2,6,6,4
+  const mixed = [["u0", "u1", "u5", "u7", "u9"], ["u2", "u3", "u4", "u6", "u8"]];     // 4,4,2,6,4 | 4,4,4,2,6
+  ok(Math.abs(TO.evaluate(ps, flat) - TO.evaluate(ps, mixed)) < 1e-9, "equal team averages cost the same whatever the spread inside the teams (only the 4 stats are balanced)");
 }
-
-// ---- 3c. temporary players: explicit overall, or per-category scores ----
-ok(TO.overall({ overall: 7 }) === 7, "a temporary player with only an overall score has that overall");
-ok(TO.overall({ overall: 7, attack: 4, defense: 6 }) === 5, "category scores win over the entered overall (overall is calculated from them)");
-ok(TO.overall({ name: "x" }) === null, "no categories and no overall -> no score (null)");
 {
-  const eff = TO.effective({ id: "g", overall: 8 });
-  ok(eff.attack === 8 && eff.defense === 8 && eff.physicality === 8 && eff.selfishness == null, "explicit overall counts as attack, defense and physicality for balancing");
-  const guestPeople = makePeople(17, 3, 21);
-  guestPeople.push({ id: "gst", attack: null, defense: null, physicality: null, selfishness: null, overall: 10, key_player: false });
-  const r = TO.optimize(guestPeople, 3, { seed: 4 });
-  const dd = TO.describe(r.teams.map((t) => t.map((id) => guestPeople.find((p) => p.id === id))));
-  ok(dd.teams.every((t) => Number.isFinite(t.overall)) && r.teams.flat().length === 18, "teams with a guest that has only an overall are balanced and described without errors");
-  const home = dd.teams.find((_, i) => r.teams[i].includes("gst"));
-  ok(home && home.size >= 5, "the guest is placed like anybody else (team of " + (home && home.size) + ")");
+  // a short team is judged by its AVERAGE, not its total: 17 identical players on 3 teams -> only the size term remains
+  const ps = Array.from({ length: 17 }, (_, i) => ({ id: "s" + i, attack: 6, defense: 6, physicality: 6, selfishness: 1, key_player: false }));
+  const res = TO.optimize(ps, 3, { seed: 3 });
+  ok(sizes(res).slice().sort().join() === "5,6,6" && Math.abs(res.cost - 100 * (2 * (1 / 3) ** 2 + (2 / 3) ** 2)) < 1e-6,
+     "17 equal players -> teams 6/6/5 and the cost is just the size term (" + res.cost.toFixed(3) + "): a missing player does not unbalance anything");
+}
+{
+  // same with real differences: sizes 6/6/5 and the averages of all stats stay close (the 5-player team is not weaker or stronger)
+  let bias = 0, n = 0;
+  for (let c = 0; c < 20; c++) {
+    const ps = makePeople(17, 4, 900 + c), by = byId(ps);
+    const res = TO.optimize(ps, 3, { seed: c });
+    const d = TO.describe(res.teams.map((t) => t.map((id) => by.get(id))));
+    const all = ps.reduce((a, p) => a + TO.rating(p), 0) / ps.length;
+    const short = d.teams.find((t) => t.size === 5);
+    const sr = res.teams.find((t) => t.length === 5).reduce((a, id) => a + TO.rating(by.get(id)), 0) / 5;
+    bias += sr - all; n++;
+  }
+  ok(Math.abs(bias / n) < 0.15, `the 5-player team is neither weaker nor stronger on average (bias ${(bias / n).toFixed(3)})`);
 }
 
 // ---- 4. robustness ----

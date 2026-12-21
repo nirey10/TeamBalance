@@ -13,13 +13,11 @@
  *   - KEY SPREAD  keyWeight * sum over teams of (key players in team - key players / teams)^2.
  *               Huge weight, so it behaves like a hard constraint: 3 key players on 3 teams = 1 each,
  *               6 = 2 each, 4 = 2/1/1 (never 2/1/0 style gaps).
- *   - UNIFORMITY  uniformWeight * average over teams of ((SD of the team's overall scores - mean of those SDs)
- *               / SD of everybody's overall)^2.  "overall" = mean(attack, defense, physicality).
- *               Two teams with the same average can still differ in HOW the scores are spread
- *               (4,4,4,4,4 vs 2,2,6,6,4); this term wants every team to be equally even/uneven.
  *   - SIZE      sizeWeight * sum over teams of (team size - average size)^2.  Keeps teams as even as possible
  *               (16 players on 3 teams -> 6/5/5).
+ * Everything works on team AVERAGES, never on totals, so a team of 5 is judged like a team of 6.
  * Unset scores count as the average of everybody who has one (neutral).
+ * (There is deliberately no "overall score" in the cost: only the four stats are balanced.)
  *
  * SEARCH: several SEEDS; each seed starts from a random but key-spread-feasible deal, then
  *   1. LOCAL SEARCH: repeatedly take the best of all "move one player to another team" and "swap two players
@@ -31,12 +29,11 @@
   "use strict";
 
   const STATS = ["attack", "defense", "physicality", "selfishness"];
-  const OVERALL_STATS = ["attack", "defense", "physicality"];   // overall = mean of these (selfishness not included)
+  const RATING_STATS = ["attack", "defense", "physicality"];    // only used for the "match level" shown in the UI, never for balancing
   const DEFAULTS = {
     stats: STATS,
     statWeights: { attack: 1, defense: 1, physicality: 1, selfishness: 1 },
     keyWeight: 1000,      // key players spread: effectively a hard constraint
-    uniformWeight: 0.2,   // equal spread of the overall scores inside every team (0 = ignore)
     sizeWeight: 100,      // even team sizes
     seeds: 8,             // independent restarts
     iterations: 40,       // shake + re-converge rounds per seed
@@ -58,30 +55,18 @@
     };
   }
 
-  // numeric view of the people: scores (unset -> average), overall mean and spread per stat
-  function prepare(rawPeople, o) {
-    const people = rawPeople.map(effective);
+  // numeric view of the people: scores (unset -> average), mean and spread per stat
+  function prepare(people, o) {
     const S = o.stats, n = people.length;
     const fill = S.map((s) => {
       const known = people.map((p) => p[s]).filter((v) => v != null);
       return known.length ? known.reduce((a, b) => a + b, 0) / known.length : 5.5;
     });
     const vals = people.map((p) => S.map((s, k) => (p[s] != null ? p[s] : fill[k])));
-    // overall score per player (unset component -> average of that stat among everybody who has it)
-    const ofill = OVERALL_STATS.map((s) => {
-      const known = people.map((p) => p[s]).filter((v) => v != null);
-      return known.length ? known.reduce((a, b) => a + b, 0) / known.length : 5.5;
-    });
-    const over = people.map((p) => {
-      const known = overall(p);                       // mean of what is set (explicit overall already spread by effective())
-      return known != null ? known : OVERALL_STATS.reduce((a, s, k) => a + ofill[k], 0) / OVERALL_STATS.length;
-    });
-    const overMean = over.reduce((a, b) => a + b, 0) / n;
-    const overSd = Math.sqrt(over.reduce((a, v) => a + (v - overMean) ** 2, 0) / n) || 1;
     const mean = S.map((_, k) => vals.reduce((a, v) => a + v[k], 0) / n);
     const sd = S.map((_, k) => Math.sqrt(vals.reduce((a, v) => a + (v[k] - mean[k]) ** 2, 0) / n) || 1);
     return {
-      vals, mean, sd, over, overSd,
+      vals, mean, sd,
       key: people.map((p) => !!p.key_player),
       w: S.map((s) => (o.statWeights[s] != null ? o.statWeights[s] : 1)),
     };
@@ -95,8 +80,6 @@
       tot: Array.from({ length: T }, () => new Float64Array(S)),
       cnt: new Array(T).fill(0),
       keys: new Array(T).fill(0),
-      so: new Float64Array(T),      // per team: sum of overall scores
-      so2: new Float64Array(T),     // per team: sum of squared overall scores
       totalKeys: data.key.reduce((a, k) => a + (k ? 1 : 0), 0),
     };
     assign.forEach((t, p) => put(st, data, p, t, 1));
@@ -107,8 +90,6 @@
     const v = data.vals[p];
     for (let k = 0; k < v.length; k++) st.tot[t][k] += sign * v[k];
     st.cnt[t] += sign;
-    st.so[t] += sign * data.over[p];
-    st.so2[t] += sign * data.over[p] * data.over[p];
     if (data.key[p]) st.keys[t] += sign;
   }
 
@@ -136,21 +117,6 @@
           const d = (st.tot[t][k] / st.cnt[t] - data.mean[k]) / data.sd[k];
           total += (data.w[k] * d * d) / T;
         }
-      }
-    }
-    if (o.uniformWeight > 0 && T > 1) {
-      const sds = new Array(T);
-      let sum = 0;
-      for (let t = 0; t < T; t++) {
-        const c = st.cnt[t];
-        const m = c ? st.so[t] / c : 0;
-        sds[t] = c ? Math.sqrt(Math.max(0, st.so2[t] / c - m * m)) : 0;
-        sum += sds[t];
-      }
-      const bar = sum / T;
-      for (let t = 0; t < T; t++) {
-        const d = (sds[t] - bar) / data.overSd;
-        total += (o.uniformWeight * d * d) / T;
       }
     }
     return total;
@@ -275,37 +241,23 @@
     return { teams, cost: best.cost, seeds: o.seeds, iterations: o.iterations, alternatives: ranked.length };
   }
 
-  // A player's overall score:
-  //   - the mean of the attack / defense / physicality scores that are set; otherwise
-  //   - the explicit `overall` (a temporary player who was only given one number); otherwise null ("no score").
-  function overall(p) {
-    const v = OVERALL_STATS.map((s) => p[s]).filter((x) => x != null);
-    if (v.length) return v.reduce((a, b) => a + b, 0) / v.length;
-    return p.overall != null ? p.overall : null;
-  }
-
-  // For balancing: someone with only an explicit overall counts as that number in attack, defense and physicality.
-  function effective(p) {
-    if (p.overall == null || OVERALL_STATS.some((s) => p[s] != null)) return p;
-    const e = Object.assign({}, p);
-    OVERALL_STATS.forEach((s) => { e[s] = p.overall; });
-    return e;
+  // Rating of one person = mean of the attack / defense / physicality scores that are set (null if none).
+  // Used ONLY to show the overall "match level" in the UI. It is not part of the cost function.
+  function rating(p) {
+    const v = RATING_STATS.map((s) => p[s]).filter((x) => x != null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
   }
 
   // Per-team figures for display: average of the scores that are set, key players, and the spread between teams.
   function describe(teamsOfPeople, stats) {
     const S = stats || STATS;
-    const teams = teamsOfPeople.map((raw) => {
-      const members = raw.map(effective);
+    const teams = teamsOfPeople.map((members) => {
       const means = {};
       S.forEach((s) => {
         const known = members.map((p) => p[s]).filter((v) => v != null);
         means[s] = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
       });
-      const ov = members.map(overall).filter((v) => v != null);
-      const ovMean = ov.length ? ov.reduce((a, b) => a + b, 0) / ov.length : null;
-      const ovSd = ov.length ? Math.sqrt(ov.reduce((a, v) => a + (v - ovMean) ** 2, 0) / ov.length) : null;
-      return { size: members.length, keys: members.filter((p) => p.key_player).length, means, overall: ovMean, overallSd: ovSd };
+      return { size: members.length, keys: members.filter((p) => p.key_player).length, means };
     });
     const spread = {};
     S.forEach((s) => {
@@ -326,7 +278,14 @@
     return costOf(makeState(data, teams.length, assign), data, o);
   }
 
-  const api = { optimize, describe, evaluate, overall, effective, STATS, OVERALL_STATS, DEFAULTS };
+  // Peak of one person = his best score among attack / defense / physicality (null if none are set).
+  // Display only ("match level (max)"), never used for balancing.
+  function peak(p) {
+    const v = RATING_STATS.map((s) => p[s]).filter((x) => x != null);
+    return v.length ? Math.max(...v) : null;
+  }
+
+  const api = { optimize, describe, evaluate, rating, peak, STATS, RATING_STATS, DEFAULTS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.TeamOptimizer = api;
 })(typeof window !== "undefined" ? window : this);

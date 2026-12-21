@@ -149,7 +149,7 @@ dialog::backdrop { background: rgba(20, 25, 45, .45); backdrop-filter: blur(3px)
 .field input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, .15); }
 
 /* ---------- teams ---------- */
-.teams-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.teams-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
 .team {
   border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #fff;
 }
@@ -338,44 +338,22 @@ button.link { appearance: none; border: none; background: none; color: var(--pri
 .team-stats .tstat b { font-size: 10px; font-weight: 700; letter-spacing: .05em; color: #9ca3af; }
 .tstat.neg, .tstat.neg b { color: #e11d48; }
 
-.team-stats .team-ovr { grid-column: 1 / -1; display: block; font-size: 12px; color: #4b5563; padding-top: 4px; border-top: 1px dashed #e5e7eb; }
-.team-stats .team-ovr b { font-size: 10px; letter-spacing: .05em; color: #9ca3af; font-weight: 700; margin-right: 2px; }
-.team-stats .team-ovr .sep { margin: 0 8px; color: #d1d5db; }
-
-/* ---- overall badge (next to every player) ---- */
-.ovr {
-  --c: #94a3b8; flex: none; min-width: 34px; text-align: center; font-size: 12px; font-weight: 700;
-  font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 999px; color: #fff; background: var(--c);
-}
-.ovr.none { background: #f1f5f9; color: #94a3b8; font-weight: 500; }
-.card-head .ovr { font-size: 13px; padding: 3px 9px; min-width: 40px; }
 
 /* ---- scoring a temporary player ---- */
 .badge.bad { background: #ffe4e6; color: #9f1239; }
 .score-editor { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
-.score-overall { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.score-overall .stat-row { flex: 1 1 320px; max-width: 460px; background: #eef2ff; grid-template-columns: 92px 1fr 34px; }
 .score-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .score-actions .key-btn { margin: 0; }
 .stat-rows[hidden] { display: none; }
-.stat-row.readonly { opacity: .85; }
-.stat-row.readonly .seg, .stat-row.readonly .seg:hover { cursor: default; transform: none; background-color: #e2e8f0; }
-.stat-row.readonly .seg.on { background: var(--c); }
 
-/* ---- scoreboard (team totals + match level) ---- */
-.scoreboard { display: grid; grid-template-columns: auto 1fr; gap: 14px 28px; align-items: center; margin: 4px 0 18px; padding: 18px 24px; border-radius: 16px; background: linear-gradient(135deg, #1e1b4b, #312e81); color: #fff; box-shadow: 0 8px 24px rgba(49,46,129,.25); }
+/* ---- scoreboard (match level) ---- */
+.scoreboard { display: flex; flex-wrap: wrap; gap: 14px 40px; align-items: center; margin: 4px 0 18px; padding: 18px 24px; border-radius: 16px; background: linear-gradient(135deg, #1e1b4b, #312e81); color: #fff; box-shadow: 0 8px 24px rgba(49,46,129,.25); }
 .sb-level { text-align: center; min-width: 190px; }
 .sb-label { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
 .sb-big { font-size: 64px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; margin: 4px 0; }
 .sb-sub { font-size: 15px; font-weight: 600; color: #c7d2fe; }
 .sb-meter { position: relative; height: 8px; border-radius: 999px; margin: 12px 4px 0; background: linear-gradient(90deg, #60a5fa, #34d399 50%, #facc15 75%, #f87171); }
 .sb-marker { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.25); transform: translateX(-2px); }
-.sb-teams { display: flex; align-items: stretch; justify-content: center; gap: 12px; flex-wrap: wrap; }
-.sb-vs { align-self: center; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; opacity: .55; }
-.sb-team { min-width: 130px; text-align: center; background: rgba(255,255,255,.08); border-radius: 14px; padding: 10px 14px 12px; }
-.sb-name { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 12px; border-radius: 999px; }
-.sb-total { font-size: 44px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 6px; }
-.sb-avg { font-size: 12px; opacity: .75; }
 .sb-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; font-size: 13px; }
 .sb-even { font-weight: 700; padding: 3px 12px; border-radius: 999px; }
 .sb-even.great { background: #bbf7d0; color: #14532d; }
@@ -384,23 +362,66 @@ button.link { appearance: none; border: none; background: none; color: var(--pri
 .sb-missing { color: #fde68a; align-self: center; }
 @media (max-width: 760px) { .scoreboard { grid-template-columns: 1fr; } }
 
-/* ---- overall editor (temporary players) ---- */
-.overall-editor { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
-.overall-editor .stat-row { flex: 1 1 300px; max-width: 420px; background: #eef2ff; grid-template-columns: 92px 1fr 34px; }
-.ovr-input { width: 76px; padding: 6px 8px; border: 1px solid var(--border, #d1d5db); border-radius: 8px; font: inherit; font-weight: 700; text-align: center; }
-.overall-editor .link { background: none; border: 0; color: var(--primary, #4f46e5); cursor: pointer; font: inherit; font-size: 13px; text-decoration: underline; padding: 0; }
-.overall-editor .link[hidden] { display: none; }
-.ovr.editable { cursor: pointer; box-shadow: 0 0 0 2px transparent; transition: box-shadow .12s; }
-.ovr.editable:hover { box-shadow: 0 0 0 2px #a5b4fc; }
 #guestDialog { width: min(720px, 94vw); max-height: 92vh; }
 #guestDialog .dialog-body { max-height: 90vh; overflow-y: auto; }   /* scrolls only if the screen is really too short */
-#guestDialog .overall-editor .stat-row { flex: 1 1 260px; }
-
-.ovr-input:disabled { background: #f1f5f9; color: #64748b; }
-.score-editor .stat-rows { margin-top: 4px; }
+#guestDialog .score-editor .stat-rows { margin-top: 4px; }
 
 /* ---- main "Create teams" button + actions next to the results ---- */
 .btn-hero { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; padding: 16px 24px; margin-bottom: 18px; border-radius: 16px; box-shadow: 0 8px 22px rgba(79,70,229,.28); }
 .btn-hero .hero-main { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
 .btn-hero .hero-sub { font-size: 13px; font-weight: 500; opacity: .85; }
-.results-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+
+/* ---- tiny stat chips next to a player's name (teams table) ---- */
+.mini-stats { display: inline-flex; gap: 4px; flex: none; margin-left: 2px; }
+.ms { --c: #94a3b8; display: inline-flex; align-items: center; gap: 1px; padding: 2px 5px 2px 3px; border-radius: 7px; font-size: 11px; line-height: 1;
+  background: color-mix(in srgb, var(--c) 15%, #fff); }
+.ms i { font-style: normal; font-size: 11px; }
+.ms b { font-weight: 800; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--c) 70%, #000); }
+.ms.neg b { color: color-mix(in srgb, var(--c) 85%, #000); }
+.ms.none { background: #f1f5f9; }
+.ms.none b { color: #94a3b8; font-weight: 500; }
+.mini-stats.editable { cursor: pointer; border-radius: 8px; box-shadow: 0 0 0 2px transparent; transition: box-shadow .12s; }
+.mini-stats.editable:hover { box-shadow: 0 0 0 2px #a5b4fc; }
+.score-editor .link { background: none; border: 0; color: var(--primary, #4f46e5); cursor: pointer; font: inherit; font-size: 13px; text-decoration: underline; padding: 0; }
+.score-editor .link[hidden] { display: none; }
+.sb-side { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.sb-gap { font-size: 13px; color: #c7d2fe; }
+
+/* ---- average of every stat over all players (inside the match-level scoreboard) ---- */
+.sb-stats { display: grid; grid-template-columns: repeat(4, minmax(78px, 1fr)); gap: 10px; flex: 1 1 340px; max-width: 520px; }
+.sb-stat { background: rgba(255,255,255,.09); border-radius: 12px; padding: 8px 10px 10px; text-align: center; }
+.sb-stat-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.sb-stat-label i { font-style: normal; }
+.sb-stat-val { font-size: 28px; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sb-stat-bar { height: 5px; border-radius: 999px; background: rgba(255,255,255,.18); overflow: hidden; margin-top: 4px; }
+.sb-stat-bar span { display: block; height: 100%; border-radius: 999px; background: #a5b4fc; }
+.sb-stat.neg .sb-stat-val { color: #fda4af; }
+.sb-stat.neg .sb-stat-bar span { background: #fb7185; }
+
+/* ---- teams on the left, action buttons on the right (vertically centred) ---- */
+.results-body { display: flex; align-items: center; gap: 22px; }
+.results-body .teams-grid { flex: 1 1 auto; min-width: 0; align-self: flex-start; }
+.results-actions { flex: none; align-self: center; display: flex; flex-direction: column; gap: 12px; width: 178px; padding: 14px; border-radius: 18px; background: #fff; border: 1px solid #e5e7f2; box-shadow: 0 8px 24px rgba(49,46,129,.10); }
+.btn-soft, .btn-whatsapp { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px 10px; border-radius: 14px; font-weight: 700; font-size: 14px; text-align: center; border: 1px solid transparent; cursor: pointer; transition: transform .08s, box-shadow .15s, background .15s; }
+.btn-soft .ico, .btn-whatsapp .ico { flex: none; width: 26px; height: 26px; transition: transform .35s; }
+.btn-soft { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+.btn-soft:hover { background: #e0e7ff; box-shadow: 0 4px 12px rgba(67,56,202,.18); }
+.btn-soft:hover .ico { transform: rotate(180deg); }
+.btn-whatsapp { background: #25d366; color: #fff; box-shadow: 0 4px 12px rgba(37,211,102,.35); }
+.btn-whatsapp:hover { background: #1fbd5b; box-shadow: 0 6px 16px rgba(37,211,102,.45); }
+.btn-whatsapp.done { background: #128c7e; }
+.btn-whatsapp.failed { background: #e11d48; box-shadow: 0 4px 12px rgba(225,29,72,.3); }
+.btn-soft:active, .btn-whatsapp:active { transform: translateY(1px); }
+/* narrow screens: put the actions in a row above the teams again */
+@media (max-width: 1100px) {
+  .results-body { flex-direction: column-reverse; align-items: stretch; }
+  .results-actions { flex-direction: row; width: auto; align-self: stretch; }
+  .results-actions .btn { flex: 1; flex-direction: row; padding: 12px; }
+  .results-actions .ico { width: 20px; height: 20px; }
+}
+
+/* ---- two levels side by side: average and "max" (average of each player's best stat) ---- */
+.sb-levels { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: stretch; }
+.sb-levels .sb-level + .sb-level { padding-left: 28px; border-left: 1px solid rgba(255,255,255,.18); }
+.sb-level.peak .sb-big { color: #fde68a; }
+.sb-level.peak .sb-sub { color: #fcd34d; font-size: 13px; }

@@ -15,7 +15,7 @@ Typical flow:
 1. **Players tab** – maintain permanent players (scores 1–10, key-player flag) and goalkeepers.
 2. **Teams tab → Create teams** – paste the WhatsApp list ("רשימה עדכנית" …). The app parses it, shows who is recognised,
    who is a temporary guest, and lets you fix typos / give one-time scores to unknown names.
-3. The **optimizer** builds teams (balanced stats, key players spread, equal shape, equal sizes).
+3. The **optimizer** builds teams (balanced stat averages, key players spread, equal sizes).
 4. Edit: drag/click to swap or move players; **Re-balance** for another equally good split.
 5. **Copy for WhatsApp** → message like `קבוצה 1 🟨 1.ארצי 2.חשאי …` (no ⭐ / labels in the copied text).
 
@@ -35,16 +35,12 @@ Typical flow:
 - `role` = `player` | `goalkeeper`. Goalkeeper-only stats have the `gk_` prefix. Blank = unset (never stored as 0).
 - Scores 1–10. `key_player` is a boolean. **No "passing" stat** (removed on request).
 - `selfishness` is a *negative* trait (shown in red).
-- **overall** (computed, not stored) = mean of the attack / defense / physicality scores that are set.
-  Shown as a coloured badge next to every person (teams view and Players tab; "–" = no score yet).
-- **Temporary players** (guests, and unrecognized names played one-off) have **one overall score** for today — no categories.
-  It is **never empty**: the default is the **average overall of the players in the list**, and it can be changed
-  (click the bar, or type a number such as 6.5 — decimals allowed; "Reset to average" restores the default; clicking the same
-  bar segment again also resets). Edit it in the create dialog, or **any time afterwards by clicking the score badge** next to the
-  guest in the Teams tab (opens a small dialog; teams, totals and the scoreboard update live). Never written to the CSV.
-  Sessions saved by older versions are normalised on load (categories -> their overall; nothing -> the average).
+- **There is no overall score per player.** Everything is shown and balanced per stat. (Removed on request: "it means nothing".)
+- **Temporary players** (guests, and unrecognized names played one-off) have the same four stats for today. They **start at attack 6,
+  defense 6, physicality 6, selfishness 1** and can be changed: in the create dialog (stat bars + "Reset to defaults"), or any time afterwards
+  by **clicking the stat chips** next to the guest in the Teams tab (small dialog; the team averages update live). Never written to the CSV.
+  Sessions saved by older versions are upgraded on load (an old single overall becomes attack/defense/physicality, missing values get the defaults).
   (A new name explicitly ticked "Also add to Players list" is added without scores.)
-- For balancing, a guest counts as their overall in attack, defense and physicality; selfishness stays unset (= average).
 - `data/settings.csv`: `num_teams`, `team_size`.
 
 ## 3. List parsing rules (summary)
@@ -54,7 +50,7 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
 
 - Only numbered lines under the header **רשימה עדכנית** (any markdown wrapping) are names; the list ends at the next headline.
 - Keep the Hebrew name only; strip numbers, `?`, notes in parentheses and **גופיות**; skip free slots (`פנוי`).
-- Names containing **חבר** are **temporary guests**: never stored in the CSV; they can get one-time scores in the UI.
+- Names containing **חבר** are **temporary guests**: never stored in the CSV; they get default stats for today (6/6/6, selfishness 1) that can be edited in the UI.
 - Aliases in `ALIASES` (e.g. "ניר הרגיל" = "ניר"). Unknown names can be corrected to a known player (typos).
 - Importing into the permanent list: `python3 tools/import_players.py` (add-only unless `--replace`; `--dry-run` to preview).
 
@@ -63,29 +59,33 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
 - Teams colors in order: Yellow, Blue, Red, Black, White (3 teams → yellow/blue/red).
 - Each person in the teams view is marked **in list** (permanent) or **temp** (guest); key players have ⭐ — only in the UI.
 - Dragging onto a person in a **full** team replaces (swaps) them; onto a team with room, the person joins it.
-- **Scoreboard** (big, above the teams): *team total* = sum of the players' overall scores, shown per team in the team colour;
-  *match level* = average overall of everybody playing (1–10) with a label — <3.5 Relaxed kickabout, <5 Casual, <6.5 Competitive,
-  <8 High-level, else Elite — and a colour meter; plus an *evenness* badge from the gap between the best and worst team average
-  (<0.3 Very even, <0.7 Fairly even, else Uneven). People without a score are not counted (a warning says how many).
-  It updates live when you edit the teams.
-- Each team header shows averages (ATK DEF PHY SELF), key count, overall and spread; each person shows their own overall badge.
+- **Each person in the teams table** shows tiny chips next to the name: ⚔️ attack · 🛡️ defense · 💪 physicality · 🙋 selfishness, coloured
+  by the score (selfishness in red); a missing score shows "–". Guests' chips are clickable (edit stats).
+- Each team header shows the **averages** (ATK DEF PHY SELF) and the key-player count — never totals, so a team of 5 compares fairly with a team of 6.
+- **Scoreboard** (above the teams): only the **match level** — the average of (attack + defense + physicality)/3 over everybody playing (1–10) with a
+  label (<3.5 Relaxed kickabout, <5 Casual, <6.5 Competitive, <8 High-level, else Elite) and a colour meter. This rating is used *only* here, never
+  for balancing. Next to it **Match level (max)** (yellow): take each player's *best* score among attack/defense/physicality, then average
+  those over everybody playing (always ≥ the normal level; shows how strong the players' strengths are, `TeamOptimizer.peak`, display only). Then four tiles show the **average of each stat** (ATK DEF PHY SELF, selfishness in red) over everybody playing (only set
+  scores count, so a missing player never skews them). On the right an *evenness* badge from the biggest gap between two teams' averages in any stat (<0.7 very even, <1.2 fairly even, else
+  uneven). People without stats are not counted (a warning says how many). It updates live when you edit the teams.
 - Players tab: rating bars 1–10 per stat, key-player toggle, delete asks for confirmation. No "make goalkeeper/player" buttons
   (roles don't change).
 - Settings (teams count, team size) are saved to `data/settings.csv`.
 - **Layout of the Teams tab**: only *Settings* in the top bar; a big main **✨ Create teams** button right under it; the scoreboard; then
-  **🔀 Re-balance** and **📋 Copy for WhatsApp** in a row directly above the teams. Re-balance always gives a *different* split than the one shown
+  the team cards, and to the **right of the cards, vertically centred**, a small white panel with two stacked buttons: the soft-indigo **Re-balance**
+  (icon spins on hover) and the green **Copy for WhatsApp** (turns "Copied!" for 2 s, red "Couldn't copy" on failure). Re-balance always gives a *different* split than the one shown
   (almost as good; see OPTIMIZER.md).
 
 ## 5. Team balancing (summary — see OPTIMIZER.md)
 
-`cost = stat balance (attack, defense, physicality, selfishness) + 0.2 × uniformity of overall within teams
-+ 1000 × key-player spread + 100 × team size`, minimised by multi-seed local search (moves + swaps) with iterated shaking.
+`cost = stat balance of the team AVERAGES (attack, defense, physicality, selfishness) + 1000 × key-player spread + 100 × team size`,
+minimised by multi-seed local search (moves + swaps) with iterated shaking. Only averages are compared (a missing player does not matter).
 Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 
 ## 6. Testing
 
 - `node tests/optimizer.test.js` (or the `jsc` command in the README) — optimizer unit tests (key spread in 200+ scenarios,
-  brute-force optimum on small cases, uniformity example from the brief, edge cases, speed).
+  brute-force optimum on small cases, averages-only / 17-player checks, Re-balance variety, edge cases, speed).
 - UI checks were done with headless Chrome against a **temporary copy** of the project (never against the real `data/`).
 - Gotchas: OneDrive may modify files ("changed on disk") — re-read before editing; the real server runs on port 8000.
 
@@ -101,14 +101,15 @@ Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 | Dropped the `passing` stat | not needed |
 | Optimizer instead of random split | balance every stat; key players must be spread (weight 1000 ≈ hard rule) |
 | Removed the "balance summary" row under the legend | user didn't want it (per-team stats stay) |
-| Added **overall** = mean(attack, defense, physicality) and a **uniformity** cost (SD of overall inside each team, compared between teams, weight 0.2) | equal totals can hide different distributions, e.g. 4,4,4,4,4 vs 2,2,6,6,4 |
-| Overall badge next to every player; temporary players have ONE overall score that is never empty: default = average overall of the players, editable (bar / number / reset) in the create dialog and later by clicking the badge in the Teams tab | the optimizer needs a strength for everybody; guests are friends, so a single number is enough, and a sensible default avoids blocking the flow (supersedes the earlier "categories or overall, block if missing" idea) |
-| Big scoreboard: team totals + match level + evenness | to anticipate the level of the football and whether the match is fair at a glance |
 | Create teams = big main button; Re-balance + Copy next to the results; Re-balance excludes the current split (picks another within 0.05 cost) | the main action should be obvious, result actions belong to the result, and Re-balance must visibly change something |
+| Only team **averages** are compared (never totals) | a missing player (17 instead of 18) must not unbalance the teams |
+| **Dropped the overall score** per player and the "uniformity" cost term; the optimizer balances only the 4 stats; stats shown as tiny icon chips next to each name | the overall "means nothing"; stats are what matters and chips are space-efficient (supersedes the earlier overall/uniformity/scoreboard-totals ideas) |
+| Temporary players get default stats 6/6/6 and selfishness 1, editable (create dialog + click chips later) | the optimizer needs stats for everybody; sensible neutral defaults |
+| Scoreboard shows only the **match level** (average of attack/defense/physicality) + evenness badge | to anticipate how good the game will be; the only place a combined rating is used |
 
 ## 8. Backlog / ideas
 
-- UI for optimizer weights (uniformity, per-stat).
+- UI for optimizer weights (per-stat).
 - Lock players to a team before re-balancing; "must / must not play together" pairs.
 - History of past games.
 - Use goalkeepers in the teams view (currently ignored on purpose).

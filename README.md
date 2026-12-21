@@ -25,29 +25,27 @@ Created automatically in `data/` on first save:
 "Create balanced teams" / "Re-balance" run an optimizer that minimizes one **cost** (lower = better):
 
 ```
-cost = C_stats + C_uniform + C_key + C_size
+cost = C_stats + C_key + C_size
 ```
 
-with $m_{t,s}$ = average of stat $s$ in team $t$, $\mu_s,\sigma_s$ = mean / SD of that stat over everybody playing,
-$T$ teams, $N$ players, $K$ key players, $k_t$ / $n_t$ = key players / players in team $t$.
-A player's **overall** is $o = (\text{attack}+\text{defense}+\text{physicality})/3$ (shown next to every name). A temporary player has a single overall score (default = average of the players, editable; click it in the Teams tab to change).
+with $m_{t,s}$ = **average** of stat $s$ in team $t$, $\mu_s,\sigma_s$ = mean / SD of that stat over everybody playing,
+$T$ teams, $N$ players, $K$ key players, $k_t$ / $n_t$ = key players / players in team $t$. There is no overall score per player,
+and only **averages** are compared (never totals), so a missing player (e.g. 17 instead of 18) doesn't unbalance anything.
 
 | Part | Formula | Weight | Logic |
 | --- | --- | --- | --- |
 | $C_\text{stats}$ | $\sum_s w_s \cdot \frac1T\sum_t \big(\frac{m_{t,s}-\mu_s}{\sigma_s}\big)^2$ for attack, defense, physicality, selfishness | $w_s=1$ | every team gets the same average in every stat (gaps in standard deviations, squared) |
-| $C_\text{uniform}$ | $W_u\cdot\frac1T\sum_t \big(\frac{s_t-\bar s}{\sigma_o}\big)^2$, where $s_t$ = SD of the overall scores inside team $t$, $\bar s$ = mean of the $s_t$, $\sigma_o$ = SD of overall of everybody | $W_u=0.2$ | same total is not enough: `4,4,4,4,4` and `2,2,6,6,4` have the same average but different spread; this wants all teams equally even |
-| $C_\text{key}$ | $W_k\sum_t (k_t-K/T)^2$ | $W_k=1000$ | key players spread evenly (3 keys/3 teams = 1 each, 6 = 2 each, 4 = 2/1/1) — practically a hard rule |
-| $C_\text{size}$ | $W_n\sum_t (n_t-N/T)^2$ | $W_n=100$ | teams differ by at most one player (16 / 3 teams = 6/5/5) |
+| $C_\text{key}$ | $W_k\sum_t (k_t-K/T)^2$ | $W_k=1000$ | key players spread evenly (3 keys/3 teams = 1 each, 6 = 2 each, 4 = 2/1/1) — the most important rule, practically a hard constraint |
+| $C_\text{size}$ | $W_n\sum_t (n_t-N/T)^2$ | $W_n=100$ | teams differ by at most one player (17 / 3 teams = 6/6/5) |
 
-Unset scores count as the average of everybody who has one. Worked example of the uniformity term: spreads are
-0 and 1.79, mean 0.894, $\sigma_o=1.265$ → each team $(0.894/1.265)^2=0.5$ → penalty $0.2\times0.5=0.1$ (a split with equal spreads costs 0).
+Unset scores count as the average of everybody who has one. Temporary players start with attack/defense/physicality 6 and selfishness 1 (editable).
 
 Search: 8 seeds; each starts from a random deal that already spreads the key players, then repeatedly applies the best
 "move a player" or "swap two players" until nothing improves, shakes the result with 2 random swaps and converges again
 (40 iterations); the best seed wins. All weights/seeds/iterations are in `TeamOptimizer.DEFAULTS`
-(`statWeights`, `uniformWeight`, `keyWeight`, `sizeWeight`, `seeds`, `iterations`).
-Re-balance gives a different but equally good split. Under each team's name the UI shows the averages (ATK DEF PHY SELF),
-⭐ key players, overall (OVR) and spread (±).
+(`statWeights`, `keyWeight`, `sizeWeight`, `seeds`, `iterations`).
+Re-balance gives a different but equally good split. Each player shows tiny stat chips (⚔️🛡️💪🙋) next to the name; each team header shows the four averages and the key-player count; the
+scoreboard shows the match level (average of attack/defense/physicality, display only) plus **match level (max)** (average of every player's best stat among attack/defense/physicality) and the average of each stat over all players.
 
 ## Tests
 

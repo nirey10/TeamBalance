@@ -3,7 +3,9 @@
 
   const PLAYER_STATS = ["attack", "defense", "physicality", "selfishness"];
   const KEEPER_STATS = ["goalkeeping", "foot"];
-  const STAT_LABELS = { goalkeeping: "Goalkeeping", foot: "Foot", overall: "Overall" };
+  const STAT_LABELS = { goalkeeping: "Goalkeeping", foot: "Foot" };
+  // temporary players start with these stats (they can be changed, never saved): 6 on everything, selfishness 1
+  const GUEST_DEFAULTS = { attack: 6, defense: 6, physicality: 6, selfishness: 1 };
   // team colors, in order: 3 teams -> yellow, blue, red
   const TEAM_STYLES = [
     { name: "Yellow", bg: "#facc15", fg: "#1c2233", emoji: "🟨" },
@@ -210,7 +212,7 @@
       row.classList.toggle("readonly", !!(opts.readonly && opts.readonly()));
     }
     function update(v) {
-      if (opts.readonly && opts.readonly()) return;       // e.g. overall is calculated from the categories
+      if (opts.readonly && opts.readonly()) return;
       set(v); paint();
     }
 
@@ -229,23 +231,21 @@
     return row;
   }
 
-  // ---- overall score badge (shown next to every player) ----
-  const fmtOvr = (v) => (v == null ? "–" : v.toFixed(1));
-  function paintOvr(node, person) {
-    const v = TeamOptimizer.overall(person);
-    const fromCats = TeamOptimizer.OVERALL_STATS.some((s) => person[s] != null);
-    node.textContent = fmtOvr(v);
-    node.classList.toggle("none", v == null);
-    node.style.setProperty("--c", statColor("overall", v));
-    node.title = v == null ? "No overall score yet"
-      : fromCats ? "Overall = mean of the attack, defense and physicality scores that are set"
-      : "Overall score entered for today";
-  }
-  function ovrEl(person) {
-    const node = el("span", { className: "ovr" + (person.guest ? " editable" : "") });
-    paintOvr(node, person);
-    if (person.guest) node.title += " — click to change";
-    return node;
+  // ---- tiny stat chips next to every player in the teams table: icon + value, coloured by the score ----
+  const STAT_ICON = { attack: "⚔️", defense: "🛡️", physicality: "💪", selfishness: "🙋" };
+  const STAT_NAME = { attack: "Attack", defense: "Defense", physicality: "Physicality", selfishness: "Selfishness (lower is better)" };
+  function miniStatsEl(person) {
+    const box = el("span", { className: "mini-stats" + (person.guest ? " editable" : "") });
+    TeamOptimizer.STATS.forEach((st) => {
+      const v = person[st];
+      const chip = el("span", {
+        className: "ms" + (st === "selfishness" ? " neg" : "") + (v == null ? " none" : ""),
+        title: `${STAT_NAME[st]}: ${v == null ? "not set" : v}` + (person.guest ? " — click to change" : ""),
+      }, [el("i", { textContent: STAT_ICON[st] }), el("b", { textContent: v == null ? "–" : v })]);
+      chip.style.setProperty("--c", statColor(st, v));
+      box.append(chip);
+    });
+    return box;
   }
 
   // star button for "key player"
@@ -264,7 +264,7 @@
 
   function card(player) {
     const isKeeper = player.role === "goalkeeper";
-    let article = null, ovrNode = null;
+    let article = null;
 
     const name = el("input", {
       className: "name-input", type: "text", placeholder: "Name…", value: player.name, maxLength: 60, dir: "auto",
@@ -290,8 +290,7 @@
 
     const head = el("div", { className: "card-head" }, [name]);
     if (!isKeeper) {
-      ovrNode = ovrEl(player);
-      head.append(ovrNode, keyButton(
+      head.append(keyButton(
         () => player.key_player,
         (v) => { player.key_player = v; article.classList.toggle("key", v); scheduleSave(); },
       ));
@@ -302,7 +301,6 @@
     (isKeeper ? KEEPER_STATS : PLAYER_STATS).forEach((st) =>
       stats.append(statRow(st, () => player[st], (v) => {
         player[st] = v;
-        if (ovrNode) paintOvr(ovrNode, player);
         scheduleSave();
       })));
 
@@ -468,11 +466,7 @@
   }
 
   function guestTitle(p) {
-    const given = PLAYER_STATS.filter((st) => p[st] != null).map((st) => `${st} ${p[st]}`);
-    const o = TeamOptimizer.overall(p);
-    return "Temporary — not in the Players list" +
-      (given.length ? ` · one-time scores: ${given.join(", ")}` : "") +
-      (o != null ? ` · overall ${fmtOvr(o)}` : " · no score") + " · click the score to change it";
+    return "Temporary — not in the Players list · click the stats to change them";
   }
 
   function personEl(id) {
@@ -483,7 +477,7 @@
       title: p.guest ? guestTitle(p) : "In the Players list",
     }, [el("span", { className: "pname", textContent: displayName(p), dir: "auto" })]);
     node.dataset.id = id;
-    node.append(ovrEl(p));
+    node.append(miniStatsEl(p));
     if (p.key_player) node.append(el("span", { className: "star", title: "Key player", textContent: "⭐" }));
     node.append(el("span", {
       className: "pill " + (p.guest ? "temp" : "saved"),
@@ -503,66 +497,77 @@
       className: "tstat" + (s === "selfishness" ? " neg" : ""),
     }, [el("b", { textContent: STAT_LABEL[s] }), ` ${fmt(d.means[s])}`])));
     box.append(el("span", { className: "tstat key", title: "Key players in this team", textContent: `⭐ ${d.keys}` }));
-    box.append(el("div", {
-      className: "team-ovr",
-      title: "Overall = mean of attack, defense, physicality. ± is how spread out the players' overall scores are inside the team (standard deviation) — the optimizer wants it similar in every team.",
-    }, [el("b", { textContent: "OVR" }), ` ${fmt(d.overall)}`, el("span", { className: "sep", textContent: "·" }), el("b", { textContent: "spread ±" }), `${fmt(d.overallSd)}`]));
     return box;
   }
 
-  // ---- scoreboard: big total per team + the level of the match, to anticipate how good the game will be ----
-  // Team total = sum of the players' overall scores; level = average overall of everybody playing (scale 1-10).
+  // ---- scoreboard: the level of the match, to anticipate how good the game will be ----
+  // level = average rating (mean of attack, defense, physicality) of everybody playing, scale 1-10.
+  // It is only shown here; it is not used anywhere else and not part of the balancing.
   const LEVELS = [
     [3.5, "Relaxed kickabout"], [5, "Casual game"], [6.5, "Competitive game"], [8, "High-level game"], [11, "Elite game"],
   ];
+  // how even are the teams: the biggest gap between two teams' averages in any of the four stats
   function evenness(gap) {
-    return gap < 0.3 ? ["Very even match", "great"] : gap < 0.7 ? ["Fairly even match", "good"] : ["Uneven match", "bad"];
+    return gap < 0.7 ? ["Very even match", "great"] : gap < 1.2 ? ["Fairly even match", "good"] : ["Uneven match", "bad"];
   }
   function scoreboardEl() {
-    const rows = teams.map((ids) => ids.map(personById).filter(Boolean).map((p) => TeamOptimizer.overall(p)));
-    const scored = rows.map((r) => r.filter((v) => v != null));
-    const all = scored.flat();
-    const sum = (a) => a.reduce((x, y) => x + y, 0);
-    const level = all.length ? sum(all) / all.length : null;
-    const missing = rows.flat().length - all.length;
-    const avgs = scored.map((r) => (r.length ? sum(r) / r.length : null));
-    const known = avgs.filter((v) => v != null);
-    const gap = known.length > 1 ? Math.max(...known) - Math.min(...known) : 0;
+    const members = teams.map((ids) => ids.map(personById).filter(Boolean));
+    const ratings = members.flat().map((p) => TeamOptimizer.rating(p)).filter((v) => v != null);
+    const level = ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
+    const missing = members.flat().length - ratings.length;
+    const d = TeamOptimizer.describe(members);
+    let gap = 0, gapStat = null;
+    TeamOptimizer.STATS.forEach((st) => { if (d.spread[st] > gap) { gap = d.spread[st]; gapStat = st; } });
     const [evenText, evenClass] = evenness(gap);
 
     const board = el("div", { className: "scoreboard" });
-    const levelName = level == null ? "No scores yet" : LEVELS.find(([max]) => level < max)[1];
-    const meter = el("div", { className: "sb-meter" }, [el("span", { className: "sb-marker" })]);
-    if (level != null) meter.firstChild.style.left = `${Math.max(0, Math.min(100, ((level - 1) / 9) * 100))}%`;
-    board.append(el("div", { className: "sb-level", title: "Average overall score of everybody playing (1–10)" }, [
-      el("div", { className: "sb-label", textContent: "Match level" }),
-      el("div", { className: "sb-big", textContent: level == null ? "–" : level.toFixed(1) }),
-      el("div", { className: "sb-sub", textContent: levelName }),
-      meter,
+    const meanOf = (vals) => (vals.length ? vals.reduce((x, y) => x + y, 0) / vals.length : null);
+    const peaks = members.flat().map((p) => TeamOptimizer.peak(p)).filter((v) => v != null);
+    const peakLevel = meanOf(peaks);
+    const levelBlock = (label, value, subText, title, extra) => {
+      const meter = el("div", { className: "sb-meter" }, [el("span", { className: "sb-marker" })]);
+      if (value != null) meter.firstChild.style.left = `${Math.max(0, Math.min(100, ((value - 1) / 9) * 100))}%`;
+      return el("div", { className: "sb-level" + (extra ? " " + extra : ""), title }, [
+        el("div", { className: "sb-label", textContent: label }),
+        el("div", { className: "sb-big", textContent: value == null ? "–" : value.toFixed(1) }),
+        el("div", { className: "sb-sub", textContent: subText }),
+        meter,
+      ]);
+    };
+    board.append(el("div", { className: "sb-levels" }, [
+      levelBlock("Match level", level, level == null ? "No scores yet" : LEVELS.find(([max]) => level < max)[1],
+        "Average of attack, defense and physicality over everybody playing (1–10)"),
+      levelBlock("Match level (max)", peakLevel, peakLevel == null ? "No scores yet" : "avg of each player's best stat",
+        "Take each player's best score among attack, defense and physicality, then average over everybody playing (1–10)", "peak"),
     ]));
 
-    const row = el("div", { className: "sb-teams" });
-    teams.forEach((_, t) => {
-      const c = teamStyle(t), total = sum(scored[t]);
-      if (t > 0) row.append(el("span", { className: "sb-vs", textContent: "vs" }));
-      const box = el("div", {
-        className: "sb-team", title: `Sum of the overall scores of the ${scored[t].length} players with a score`,
-      }, [
-        el("div", { className: "sb-name", style: `background:${c.bg};color:${c.fg}`, textContent: `${c.emoji} ${c.name}` }),
-        el("div", { className: "sb-total", textContent: total.toFixed(1) }),
-        el("div", { className: "sb-avg", textContent: `avg ${fmtOvr(avgs[t])} · ${rows[t].length} players` }),
+    // average of each stat over everybody playing (only the scores that are set)
+    const everyone = members.flat();
+    const statBox = el("div", { className: "sb-stats", title: "Average of each stat over all the players playing today" });
+    TeamOptimizer.STATS.forEach((st) => {
+      const known = everyone.map((p) => p[st]).filter((v) => v != null);
+      const avg = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
+      const tile = el("div", { className: "sb-stat" + (st === "selfishness" ? " neg" : "") }, [
+        el("div", { className: "sb-stat-label" }, [el("i", { textContent: STAT_ICON[st] }), ` ${STAT_LABEL[st]}`]),
+        el("div", { className: "sb-stat-val", textContent: avg == null ? "–" : avg.toFixed(1) }),
+        el("div", { className: "sb-stat-bar" }, [el("span", { style: `width:${avg == null ? 0 : Math.round((avg / 10) * 100)}%` })]),
       ]);
-      row.append(box);
+      tile.title = `${STAT_NAME[st]}: average ${avg == null ? "–" : avg.toFixed(2)} over ${known.length} players`;
+      statBox.append(tile);
     });
-    board.append(row);
+    board.append(statBox);
 
-    const foot = el("div", { className: "sb-foot" }, [
-      el("span", { className: `sb-even ${evenClass}`, textContent: `${evenText} · gap ${gap.toFixed(1)} avg points` }),
+    const side = el("div", { className: "sb-side" }, [
+      el("span", { className: `sb-even ${evenClass}`, textContent: evenText }),
+      el("span", {
+        className: "sb-gap",
+        textContent: gapStat ? `biggest gap between teams: ${gap.toFixed(1)} (${STAT_NAME[gapStat].split(" ")[0].toLowerCase()})` : "",
+      }),
     ]);
-    if (missing) foot.append(el("span", {
-      className: "sb-missing", textContent: `⚠ ${missing} player${missing > 1 ? "s" : ""} without a score not counted`,
+    if (missing) side.append(el("span", {
+      className: "sb-missing", textContent: `⚠ ${missing} player${missing > 1 ? "s" : ""} without stats not counted in the level`,
     }));
-    board.append(foot);
+    board.append(side);
     return board;
   }
 
@@ -615,10 +620,15 @@
     });
   }
 
-  // A temporary player always has a score: old sessions without one get the average (or what their categories give)
+  // A temporary player always has stats: sessions saved by older versions are upgraded (an old single "overall" becomes the
+  // attack / defense / physicality value; anything missing gets the default).
   function normalizeGuests() {
     Object.values(guests).forEach((g) => {
-      if (g.overall == null) { const cur = TeamOptimizer.overall(g); g.overall = cur != null ? cur : defaultOverall(); }
+      const had = g.overall;
+      PLAYER_STATS.forEach((st) => {
+        if (g[st] == null) g[st] = st !== "selfishness" && had != null ? had : GUEST_DEFAULTS[st];
+      });
+      delete g.overall;
     });
   }
 
@@ -627,10 +637,10 @@
     const g = guests[id];
     if (!g) return;
     normalizeGuests();
-    $("#guestTitle").textContent = `Score for ${displayName(g)}`;
+    $("#guestTitle").textContent = `Stats for ${displayName(g)}`;
     const changed = () => { saveSession(); renderTeams(); };
     $("#guestBody").replaceChildren(scoreEditor(
-      g, g, defaultOverall(), changed,
+      g, changed,
       keyButton(() => g.key_player, (v) => { g.key_player = v; changed(); }),
     ));
     guestDialog.showModal();
@@ -640,7 +650,7 @@
   // click-to-select / click-to-target
   const teamsView = $("#teamsView");
   teamsView.addEventListener("click", (e) => {
-    const badge = e.target.closest(".ovr.editable");
+    const badge = e.target.closest(".mini-stats.editable");
     if (badge) { openGuestScore(badge.closest(".person").dataset.id); return; }
     const person = e.target.closest(".person");
     const zone = e.target.closest(".zone");
@@ -720,15 +730,20 @@
   $("#copyBtn").addEventListener("click", async () => {
     pruneTeams();
     if (!teams) return;
-    const btn = $("#copyBtn");
+    const btn = $("#copyBtn"), lbl = btn.querySelector(".lbl");
     try {
       await copyText(teamsText());
-      btn.textContent = "✓ Copied!";
+      lbl.textContent = "Copied!";
+      btn.classList.add("done");
     } catch {
-      btn.textContent = "⚠ Couldn't copy";
+      lbl.textContent = "Couldn't copy";
+      btn.classList.add("failed");
     }
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => { btn.textContent = "📋 Copy for WhatsApp"; }, 2000);
+    copyTimer = setTimeout(() => {
+      lbl.textContent = "Copy for WhatsApp";
+      btn.classList.remove("done", "failed");
+    }, 2000);
   });
 
   // =====================================================================
@@ -743,77 +758,32 @@
   let parseTimer = null;
 
   function override(name) {
-    if (!overrides[name]) overrides[name] = { matchId: null, save: false, open: false, key: false, overall: defaultOverall(), scores: {} };
+    if (!overrides[name]) overrides[name] = { matchId: null, save: false, open: false, key: false, scores: Object.assign({}, GUEST_DEFAULTS) };
     return overrides[name];
   }
-  // ---- temporary players: ONE overall score, never empty ----
-  // The default is the average overall of the players in the list; it can be changed (bar, or type a number such as 6.5).
-  function defaultOverall() {
-    const v = outfield().map((p) => TeamOptimizer.overall(p)).filter((x) => x != null);
-    return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : 5.5;
-  }
-  const fmtNum = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  // ---- temporary players: their stats for today (defaults 6 / 6 / 6 and selfishness 1), never saved ----
+  const isDefaultStats = (scores) => PLAYER_STATS.every((st) => scores[st] === GUEST_DEFAULTS[st]);
+  const statsSummary = (scores) => TeamOptimizer.STATS.map((st) => `${STAT_ICON[st]}${scores[st]}`).join("  ");
 
-  // bar + number box + "reset to average", shared by the create dialog and the Teams tab.
-  // opts.readonly(): true while the overall is calculated from category scores (then it can't be edited directly).
-  function overallEditor(get, set, def, onChange, opts = {}) {
-    const readonly = opts.readonly || (() => false);
-    const box = el("div", { className: "overall-editor" });
-    const num = el("input", { type: "number", className: "ovr-input", min: 1, max: 10, step: 0.1, title: "Overall score, 1–10 (decimals allowed)" });
-    const hint = el("span", { className: "muted small" });
-    const reset = el("button", { type: "button", className: "link", textContent: "Reset to average" });
-
-    const row = statRow("overall", get, (v) => { set(v == null ? def : v); sync(); }, { format: fmtNum, readonly });   // same segment again = back to the default
+  // `scores` = object with attack / defense / physicality / selfishness (the override's scores, or the guest itself)
+  function scoreEditor(scores, onChange, keyBtn) {
+    const reset = el("button", { type: "button", className: "link", textContent: "Reset to defaults" });
+    const rows = PLAYER_STATS.map((st) => statRow(st, () => scores[st], (v) => {
+      scores[st] = v == null ? GUEST_DEFAULTS[st] : v;      // clicking the same segment again = back to the default
+      sync();
+    }));
     function sync() {
-      row.repaint();
-      const ro = readonly();
-      num.disabled = ro;
-      if (document.activeElement !== num) num.value = fmtNum(get());
-      const isDef = Math.abs(get() - def) < 1e-9;
-      reset.hidden = ro || isDef;
-      hint.textContent = ro ? "calculated from the categories"
-        : isDef ? `default: average of the players (${def.toFixed(1)})` : `average of the players is ${def.toFixed(1)}`;
+      rows.forEach((r) => r.repaint());
+      reset.hidden = isDefaultStats(scores);
       onChange();
     }
-    num.addEventListener("input", () => {
-      const v = parseFloat(num.value);
-      if (Number.isFinite(v)) { set(Math.max(1, Math.min(10, Math.round(v * 10) / 10))); sync(); }
-    });
-    num.addEventListener("change", () => { num.blur(); sync(); });
-    reset.addEventListener("click", () => { set(def); sync(); });
-
-    box.append(row, num, reset, hint);
-    box.sync = sync;
-    num.value = fmtNum(get());
-    sync();
-    return box;
-  }
-
-  // Score of a temporary player: an overall number (always there, default = average) and, optionally, categories.
-  // holder: has `.overall`; scores: object with attack/defense/physicality/selfishness (null = unset).
-  // Set any of attack/defense/physicality and the overall is calculated from them (and the optimizer uses them).
-  function scoreEditor(holder, scores, def, onChange, keyBtn) {
-    const hasCats = () => TeamOptimizer.OVERALL_STATS.some((k) => scores[k] != null);
-    const shown = () => (hasCats() ? TeamOptimizer.overall(scores) : holder.overall);
-    let open = hasCats();
-    const toggle = el("button", { type: "button", className: "btn btn-small" });
-    const catBox = el("div", { className: "stat-rows" });
-    const paintToggle = () => {
-      toggle.textContent = (open ? "▾ " : "▸ ") + "Set categories" + (hasCats() ? " ✓" : " (optional, balances better)");
-    };
-    const ed = overallEditor(shown, (v) => { holder.overall = v; }, def, () => { paintToggle(); onChange(); }, { readonly: hasCats });
-    PLAYER_STATS.forEach((st) => catBox.append(statRow(
-      st, () => (scores[st] == null ? null : scores[st]), (v) => { scores[st] = v; ed.sync(); },
-    )));
-    catBox.hidden = !open;
-    toggle.addEventListener("click", () => { open = !open; catBox.hidden = !open; paintToggle(); });
-    paintToggle();
+    reset.addEventListener("click", () => { Object.assign(scores, GUEST_DEFAULTS); sync(); });
+    reset.hidden = isDefaultStats(scores);
 
     return el("div", { className: "score-editor" }, [
-      el("p", { className: "muted small", textContent: "Today only, never saved. An overall score is enough — starts at the average of the players. For better balancing you can also set the categories; the overall is then calculated from them." }),
-      ed,
-      el("div", { className: "score-actions" }, [toggle, keyBtn]),
-      catBox,
+      el("p", { className: "muted small", textContent: "Today only, never saved. Starts at 6 for attack, defense and physicality and 1 for selfishness — change what you know." }),
+      el("div", { className: "stat-rows" }, rows),
+      el("div", { className: "score-actions" }, [keyBtn, reset]),
     ]);
   }
 
@@ -906,16 +876,13 @@
     const row = el("div", { className: "detail" + (i.off ? " off" : "") }, [head]);
 
     const needsEditor = !i.matched && (i.status === "guest" || (i.status === "new" && !ov.save));
-    if (needsEditor) {   // today-only overall score: always has a value (default = average), never written to the CSV
-      const def = defaultOverall();
+    if (needsEditor) {   // today-only stats: always set (defaults 6/6/6/1), never written to the CSV
       const badge = el("span", { className: "badge ok" });
-      const cats = () => TeamOptimizer.OVERALL_STATS.some((k) => ov.scores[k] != null);
       const paintBadge = () => {
-        const o = cats() ? TeamOptimizer.overall(ov.scores) : ov.overall;
-        badge.textContent = `overall ${fmtNum(o)}` + (cats() ? " (from categories)" : Math.abs(o - def) < 1e-9 ? " · average" : "");
+        badge.textContent = statsSummary(ov.scores) + (isDefaultStats(ov.scores) ? " · defaults" : "");
       };
       head.append(badge);
-      row.append(scoreEditor(ov, ov.scores, def, paintBadge, keyButton(() => ov.key, (v) => { ov.key = v; })));
+      row.append(scoreEditor(ov.scores, paintBadge, keyButton(() => ov.key, (v) => { ov.key = v; })));
       paintBadge();
     } else if (i.status === "new") {
       row.append(el("p", { className: "muted small", textContent: "Will be added to the Players list without scores — set them later in the Players tab." }));
@@ -971,7 +938,7 @@
       if (attention.length) {
         details.append(el("p", {
           className: "muted small",
-          textContent: "Names that need a look — fix a typo, or adjust a temporary player's score for today (never saved):",
+          textContent: "Names that need a look — fix a typo, or adjust a temporary player's stats for today (never saved):",
         }));
         attention.forEach((i) => details.append(detailRow(i, taken)));
       }
@@ -1073,7 +1040,6 @@
       // guest or unrecognized: plays today only; one-time scores live in memory/browser session, never in the CSV
       const g = { id: "g" + newId(), name: i.name, role: "player", key_player: !!ov.key, guest: true };
       PLAYER_STATS.forEach((s) => { g[s] = ov.scores[s] == null ? null : ov.scores[s]; });
-      g.overall = ov.overall;                    // always present; the categories (if set) take precedence
       guests[g.id] = g;
       ids.push(g.id);
     }
