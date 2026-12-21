@@ -37,11 +37,13 @@ PLAYER_FIELDS = [
     "gk_goalkeeping", "gk_foot",                                   # goalkeeper stats
     "attack", "defense", "physicality", "selfishness",             # player stats
     "key_player",
+    "position",                                                    # all / attack (attack only) / defense (defense only)
 ]
 # internal / API field name -> CSV column name (only where they differ)
 CSV_COLUMN = {"goalkeeping": "gk_goalkeeping", "foot": "gk_foot"}
 SCORE_FIELDS = ["goalkeeping", "foot", "attack", "defense", "physicality", "selfishness"]
 DEFAULT_SETTINGS = {"num_teams": 2, "team_size": 5}
+POSITIONS = ("all", "attack", "defense")
 
 _thread_lock = threading.RLock()
 
@@ -78,12 +80,19 @@ def to_bool(value):
     return str(value).strip().lower() in ("1", "true", "yes", "y", "on")
 
 
+def clean_position(value):
+    """'attack' / 'defense' = plays only there; anything else (blank, old CSVs) = 'all'."""
+    v = str(value or "").strip().lower()
+    return v if v in POSITIONS else "all"
+
+
 def clean_player(raw):
     p = {
         "id": str(raw.get("id") or "").strip(),
         "name": str(raw.get("name") or "").strip()[:60],
         "role": "goalkeeper" if raw.get("role") == "goalkeeper" else "player",
         "key_player": to_bool(raw.get("key_player")),
+        "position": clean_position(raw.get("position")),
     }
     for f in SCORE_FIELDS:
         p[f] = clamp_score(raw.get(f))

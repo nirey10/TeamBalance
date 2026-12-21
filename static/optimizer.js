@@ -4,7 +4,8 @@
  *   TeamOptimizer.optimize(people, numTeams, options) -> { teams: [[id, ...], ...], cost, ... }
  *   TeamOptimizer.describe(teamsOfPeople)             -> per-team averages / key counts / spread (for the UI)
  *
- * `people` are objects { id, attack, defense, physicality, selfishness, key_player } (missing score = unset).
+ * `people` are objects { id, attack, defense, physicality, selfishness, key_player, position } (missing score = unset;
+ * position = "all" | "attack" (attack only) | "defense" (defense only), missing = "all").
  *
  * COST FUNCTION (lower is better) = sum of
  *   - STATS     for every stat (attack, defense, physicality, selfishness): how far each team's AVERAGE is
@@ -13,6 +14,9 @@
  *   - KEY SPREAD  keyWeight * sum over teams of (key players in team - key players / teams)^2.
  *               Huge weight, so it behaves like a hard constraint: 3 key players on 3 teams = 1 each,
  *               6 = 2 each, 4 = 2/1/1 (never 2/1/0 style gaps).
+ *   - POSITION SPREAD  positionWeight * sum over teams of [(attack-only in team - attack-only / teams)^2
+ *               + (defense-only in team - defense-only / teams)^2].  Same idea as the key players: 3 attack-only
+ *               players on 3 teams = 1 each. Weight 500 (half the key weight), so key spread wins if both can't be met.
  *   - SIZE      sizeWeight * sum over teams of (team size - average size)^2.  Keeps teams as even as possible
  *               (16 players on 3 teams -> 6/5/5).
  * Everything works on team AVERAGES, never on totals, so a team of 5 is judged like a team of 6.
@@ -34,6 +38,7 @@
     stats: STATS,
     statWeights: { attack: 1, defense: 1, physicality: 1, selfishness: 1 },
     keyWeight: 1000,      // key players spread: effectively a hard constraint
+    positionWeight: 500,  // attack-only / defense-only players spread: also effectively hard, but below the key players
     sizeWeight: 100,      // even team sizes
     seeds: 8,             // independent restarts
     iterations: 40,       // shake + re-converge rounds per seed
@@ -68,6 +73,7 @@
     return {
       vals, mean, sd,
       key: people.map((p) => !!p.key_player),
+      pos: people.map((p) => (p.position === "attack" ? 1 : p.position === "defense" ? 2 : 0)),
       w: S.map((s) => (o.statWeights[s] != null ? o.statWeights[s] : 1)),
     };
   }
@@ -81,6 +87,10 @@
       cnt: new Array(T).fill(0),
       keys: new Array(T).fill(0),
       totalKeys: data.key.reduce((a, k) => a + (k ? 1 : 0), 0),
+      att: new Array(T).fill(0),
+      def: new Array(T).fill(0),
+      totalAtt: data.pos.filter((x) => x === 1).length,
+      totalDef: data.pos.filter((x) => x === 2).length,
     };
     assign.forEach((t, p) => put(st, data, p, t, 1));
     return st;
@@ -91,6 +101,8 @@
     for (let k = 0; k < v.length; k++) st.tot[t][k] += sign * v[k];
     st.cnt[t] += sign;
     if (data.key[p]) st.keys[t] += sign;
+    if (data.pos[p] === 1) st.att[t] += sign;
+    else if (data.pos[p] === 2) st.def[t] += sign;
   }
 
   function movePlayer(st, data, p, to) {
@@ -107,11 +119,12 @@
 
   function costOf(st, data, o) {
     const T = st.T, N = st.assign.length, S = data.mean.length;
-    const nBar = N / T, kBar = st.totalKeys / T;
+    const nBar = N / T, kBar = st.totalKeys / T, aBar = st.totalAtt / T, dBar = st.totalDef / T;
     let total = 0;
     for (let t = 0; t < T; t++) {
       const dn = st.cnt[t] - nBar, dk = st.keys[t] - kBar;
-      total += o.sizeWeight * dn * dn + o.keyWeight * dk * dk;
+      const da = st.att[t] - aBar, dd = st.def[t] - dBar;
+      total += o.sizeWeight * dn * dn + o.keyWeight * dk * dk + o.positionWeight * (da * da + dd * dd);
       if (st.cnt[t] > 0) {
         for (let k = 0; k < S; k++) {
           const d = (st.tot[t][k] / st.cnt[t] - data.mean[k]) / data.sd[k];
@@ -122,19 +135,29 @@
     return total;
   }
 
-  // random deal that already spreads the key players, with even team sizes
+  // random deal that already spreads the key players, then the attack-only and defense-only players, with even sizes
   function initialAssign(data, T, rng) {
     const N = data.key.length;
     const order = shuffle(Array.from({ length: N }, (_, i) => i), rng);
     const assign = new Array(N).fill(0);
     const cnt = new Array(T).fill(0);
-    const offset = Math.floor(rng() * T);
-    order.filter((p) => data.key[p]).forEach((p, i) => { const t = (offset + i) % T; assign[p] = t; cnt[t]++; });
-    order.filter((p) => !data.key[p]).forEach((p) => {
-      const min = Math.min(...cnt);
-      const smallest = cnt.map((c, t) => (c === min ? t : -1)).filter((t) => t >= 0);
-      const t = smallest[Math.floor(rng() * smallest.length)];
-      assign[p] = t; cnt[t]++;
+    const groups = [
+      order.filter((p) => data.key[p]),
+      order.filter((p) => !data.key[p] && data.pos[p] === 1),
+      order.filter((p) => !data.key[p] && data.pos[p] === 2),
+      order.filter((p) => !data.key[p] && data.pos[p] === 0),
+    ];
+    groups.forEach((group, gi) => {
+      const inGroup = new Array(T).fill(0);
+      group.forEach((p) => {
+        // fewest of this group first (not for the last, plain group), then the smallest team, random among ties
+        let cands = Array.from({ length: T }, (_, t) => t);
+        if (gi < 3) { const m = Math.min(...inGroup); cands = cands.filter((t) => inGroup[t] === m); }
+        const m = Math.min(...cands.map((t) => cnt[t]));
+        cands = cands.filter((t) => cnt[t] === m);
+        const t = cands[Math.floor(rng() * cands.length)];
+        assign[p] = t; cnt[t]++; inGroup[t]++;
+      });
     });
     return assign;
   }
@@ -257,7 +280,11 @@
         const known = members.map((p) => p[s]).filter((v) => v != null);
         means[s] = known.length ? known.reduce((a, b) => a + b, 0) / known.length : null;
       });
-      return { size: members.length, keys: members.filter((p) => p.key_player).length, means };
+      return {
+        size: members.length, keys: members.filter((p) => p.key_player).length, means,
+        attackers: members.filter((p) => p.position === "attack").length,
+        defenders: members.filter((p) => p.position === "defense").length,
+      };
     });
     const spread = {};
     S.forEach((s) => {

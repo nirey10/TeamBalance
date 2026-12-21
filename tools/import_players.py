@@ -45,7 +45,7 @@ def main():
         added = [n for n in names if n not in by_name]
         result = list(players)
         for n in added:
-            result.append({"id": uuid.uuid4().hex[:12], "name": n, "role": "player", "key_player": False,
+            result.append({"id": uuid.uuid4().hex[:12], "name": n, "role": "player", "key_player": False, "position": "all",
                            **{k: None for k in server.SCORE_FIELDS}})
         removed = []
         if replace:

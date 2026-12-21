@@ -10,6 +10,7 @@ Given the people playing today (permanent players and temporary guests, each wit
 
 1. every team is equally strong in **attack, defense, physicality and selfishness** — measured by the team **average**,
 2. the **key players are spread evenly** (3 keys / 3 teams → 1 each, 6 → 2 each; never 2/1/0),
+2b. the **attack-only and defense-only players are spread evenly** the same way (3 attack-only / 3 teams → 1 each),
 3. teams have the **same size** (or differ by one player when it doesn't divide: 17 players / 3 teams = 6/6/5, 16 = 6/5/5).
 
 Everything is expressed as one number, the **cost** (lower = better). The optimizer searches for the split with the lowest cost.
@@ -32,10 +33,11 @@ equalised the spread of scores inside teams; both were dropped on request — th
 | $\mu_s$, $\sigma_s$ | mean and (population) standard deviation of stat $s$ over **all** players today |
 | $m_{t,s}$ | team average: $m_{t,s} = \frac{1}{n_t}\sum_{p\in P_t} x_{p,s}$ |
 | $K$, $k_t$ | number of key players today, and in team $t$ |
+| $A$, $a_t$ / $D$, $d_t$ | attack-only players today / in team $t$; defense-only players today / in team $t$ (`position` = `attack` / `defense`) |
 
 ## 3. Cost function
 
-$$\text{cost} = C_\text{stats} + C_\text{key} + C_\text{size}$$
+$$\text{cost} = C_\text{stats} + C_\text{key} + C_\text{pos} + C_\text{size}$$
 
 **Stat balance** — "every team has the same average in every stat"
 
@@ -52,6 +54,14 @@ $$C_\text{key} = W_k\sum_t\left(k_t-\frac KT\right)^2 \qquad W_k = 1000$$
 The ideal is $K/T$ keys per team. 3/3 teams → all 1; 6 → all 2; 4 → 2/1/1. The weight is so large that any uneven key distribution
 (e.g. 2/1/0 for 3 keys) costs far more than any possible gain in the stat terms, so it never wins. This is the most important rule.
 
+**Position spread** — attack-only / defense-only players, also a hard constraint in practice
+
+$$C_\text{pos} = W_p\sum_t\left[\left(a_t-\frac AT\right)^2+\left(d_t-\frac DT\right)^2\right] \qquad W_p = 500$$
+
+Exactly the key-player idea, once for the attack-only players and once for the defense-only players ("All" players don't count here).
+3 attack-only on 3 teams → 1 each (never 2/1/0); 4 → 2/1/1. $W_p$ is half of $W_k$, so if both can't be perfect at once the key players
+win, and it is still far above anything the stat terms can gain. A player who is both key and attack-only counts in both terms.
+
 **Team size**
 
 $$C_\text{size} = W_n\sum_t\left(n_t-\frac NT\right)^2 \qquad W_n = 100$$
@@ -62,11 +72,12 @@ Also very large: sizes only differ by one player when $N$ doesn't divide by $T$.
 
 For each of **8 seeds** (independent restarts, each with its own random numbers):
 
-1. **Start**: shuffle everybody; deal the key players round-robin from a random team (so the key spread is already right); then give each
-   non-key player to a currently smallest team.
+1. **Start**: shuffle everybody; deal the key players, then the attack-only, then the defense-only players, each group to the teams that
+   have the fewest of that group (ties → smallest team, then random), so those spreads are already right; then give everybody else to a
+   currently smallest team.
 2. **Local search (converge)**: evaluate *every* "move one player to another team" and *every* "swap two players from different teams";
    apply the best one if it lowers the cost; repeat until no move or swap improves it. Each evaluation is O(stats) because per-team
-   running sums (count, stat sums, keys) are updated incrementally.
+   running sums (count, stat sums, keys, attack-only, defense-only) are updated incrementally.
 3. **Iterations (escape local minima)**: **40 times** shake the result with 2 random swaps, converge again, keep the new result if it is
    not worse, otherwise go back to the best one of this seed.
 
@@ -82,6 +93,7 @@ Within a team the order of players is shuffled. Typical run: 25 players / 3 team
 | --- | --- | --- |
 | `statWeights` | 1 each | $w_s$ — weight of attack / defense / physicality / selfishness balance |
 | `keyWeight` | 1000 | $W_k$ — key-player spread (the most important) |
+| `positionWeight` | 500 | $W_p$ — attack-only / defense-only spread (below the key players) |
 | `sizeWeight` | 100 | $W_n$ — team sizes |
 | `seeds` | 8 | independent restarts |
 | `iterations` | 40 | shake + re-converge rounds per seed |

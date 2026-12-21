@@ -150,6 +150,39 @@ ok(variety > 1, `different runs give different (equally good) splits: ${variety}
   ok(TO.optimize(two, 2, { exclude: [[[two[0].id], [two[1].id]]] }).teams.flat().length === 2, "re-balance still works when no alternative exists");
 }
 
+// ---- 4b. attack-only / defense-only players are spread like the key players ----
+{
+  let posOk = true, keysStill = true, sizesStill = true, firstBad = "", runs = 0;
+  const even = (c) => Math.max(...c) - Math.min(...c) <= 1;
+  for (const T of [2, 3, 4]) {
+    for (let A = 0; A <= 7; A++) {
+      for (let D = 0; D <= 7; D += 2) {
+        const n = T * 6 - ((A + D) % 2), r = rngFor(5000 + 100 * T + 10 * A + D);
+        const ps = makePeople(n, Math.min(T + (A % 3), n), 7000 + 97 * T + 13 * A + D);
+        const order = ps.map((_, i) => i).sort(() => r() - 0.5);
+        order.slice(0, A).forEach((i) => { ps[i].position = "attack"; });
+        order.slice(A, A + D).forEach((i) => { ps[i].position = "defense"; });
+        const by = byId(ps), res = TO.optimize(ps, T, { seeds: 3, iterations: 10, seed: runs });
+        const count = (pos) => res.teams.map((t) => t.filter((id) => by.get(id).position === pos).length);
+        const ac = count("attack"), dc = count("defense"), kc = keyCounts(res, ps);
+        runs++;
+        if (!even(ac) || !even(dc)) { posOk = false; firstBad = firstBad || `T=${T} A=${A} D=${D} -> att ${ac} def ${dc}`; }
+        if (!even(kc)) keysStill = false;
+        if (!even(sizes(res))) sizesStill = false;
+      }
+    }
+  }
+  ok(posOk, `attack-only and defense-only players are spread evenly in all ${runs} scenarios` + (firstBad ? ` (first bad: ${firstBad})` : ""));
+  ok(keysStill, "with positions set, the key players are still spread evenly");
+  ok(sizesStill, "with positions set, team sizes stay even");
+  const three = makePeople(18, 3, 4242);
+  ["p0", "p1", "p2"].forEach((id) => { three.find((p) => p.id === id).position = "attack"; });
+  const d = TO.describe([three.slice(0, 9), three.slice(9)]);
+  ok(d.teams[0].attackers === 3 && d.teams[1].attackers === 0 && d.teams[0].defenders === 0, "describe() counts attack-only / defense-only players per team");
+  ok(TO.evaluate(three, [three.slice(0, 9).map((p) => p.id), three.slice(9).map((p) => p.id)]) > 500,
+     "3 attack-only players on one team out of two costs at least positionWeight");
+}
+
 // ---- 5. speed ----
 const big = makePeople(25, 5, 99);
 const t0 = Date.now(); TO.optimize(big, 3); const ms = Date.now() - t0;

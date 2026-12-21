@@ -14,7 +14,7 @@ Open http://127.0.0.1:8000. No dependencies needed (Python 3.8+ standard library
 
 Created automatically in `data/` on first save:
 
-- `data/players.csv` – one row per person (`role` is `player` or `goalkeeper`; goalkeeper-only stats are the `gk_` columns; player stats are `attack`, `defense`, `physicality`, `selfishness` + `key_player`; blank = unset)
+- `data/players.csv` – one row per person (`role` is `player` or `goalkeeper`; goalkeeper-only stats are the `gk_` columns; player stats are `attack`, `defense`, `physicality`, `selfishness` + `key_player` + `position` (`all` / `attack` = attack only / `defense` = defense only); blank = unset)
 - `data/settings.csv` – number of teams and players per team
 
 ## Team balancing (`static/optimizer.js`)
@@ -25,7 +25,7 @@ Created automatically in `data/` on first save:
 "Create balanced teams" / "Re-balance" run an optimizer that minimizes one **cost** (lower = better):
 
 ```
-cost = C_stats + C_key + C_size
+cost = C_stats + C_key + C_pos + C_size
 ```
 
 with $m_{t,s}$ = **average** of stat $s$ in team $t$, $\mu_s,\sigma_s$ = mean / SD of that stat over everybody playing,
@@ -36,6 +36,7 @@ and only **averages** are compared (never totals), so a missing player (e.g. 17 
 | --- | --- | --- | --- |
 | $C_\text{stats}$ | $\sum_s w_s \cdot \frac1T\sum_t \big(\frac{m_{t,s}-\mu_s}{\sigma_s}\big)^2$ for attack, defense, physicality, selfishness | $w_s=1$ | every team gets the same average in every stat (gaps in standard deviations, squared) |
 | $C_\text{key}$ | $W_k\sum_t (k_t-K/T)^2$ | $W_k=1000$ | key players spread evenly (3 keys/3 teams = 1 each, 6 = 2 each, 4 = 2/1/1) — the most important rule, practically a hard constraint |
+| $C_\text{pos}$ | $W_p\sum_t \big[(a_t-A/T)^2+(d_t-D/T)^2\big]$ | $W_p=500$ | attack-only ($a_t$ of $A$) and defense-only ($d_t$ of $D$) players spread evenly like the key players; half the key weight, so key spread wins a conflict |
 | $C_\text{size}$ | $W_n\sum_t (n_t-N/T)^2$ | $W_n=100$ | teams differ by at most one player (17 / 3 teams = 6/6/5) |
 
 Unset scores count as the average of everybody who has one. Temporary players start with attack/defense/physicality 6 and selfishness 1 (editable).
@@ -43,7 +44,7 @@ Unset scores count as the average of everybody who has one. Temporary players st
 Search: 8 seeds; each starts from a random deal that already spreads the key players, then repeatedly applies the best
 "move a player" or "swap two players" until nothing improves, shakes the result with 2 random swaps and converges again
 (40 iterations); the best seed wins. All weights/seeds/iterations are in `TeamOptimizer.DEFAULTS`
-(`statWeights`, `keyWeight`, `sizeWeight`, `seeds`, `iterations`).
+(`statWeights`, `keyWeight`, `positionWeight`, `sizeWeight`, `seeds`, `iterations`).
 Re-balance gives a different but equally good split. Each player shows tiny stat chips (⚔️🛡️💪🙋) next to the name; each team header shows the four averages and the key-player count; the
 scoreboard shows the match level (average of attack/defense/physicality, display only) plus **match level (max)** (average of every player's best stat among attack/defense/physicality) and the average of each stat over all players.
 

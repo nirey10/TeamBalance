@@ -129,7 +129,7 @@
     return {
       id: newId(), name, role,
       goalkeeping: null, foot: null, attack: null, defense: null, physicality: null, selfishness: null,
-      key_player: false,
+      key_player: false, position: "all",
     };
   }
 
@@ -262,6 +262,29 @@
     return btn;
   }
 
+  // where a player plays: all-round, attack only or defense only (attack/defense-only players are spread like key players)
+  const POSITIONS = [
+    ["all", "All", "Plays everywhere"],
+    ["attack", "⚔️ Attack only", "Plays only in attack — spread evenly over the teams"],
+    ["defense", "🛡️ Defense only", "Plays only in defense — spread evenly over the teams"],
+  ];
+  function positionPicker(get, set) {
+    const box = el("div", { className: "pos-toggle", role: "radiogroup", title: "Position" });
+    const btns = POSITIONS.map(([value, label, hint]) => {
+      const b = el("button", { type: "button", className: "pos-opt " + value, textContent: label, title: hint });
+      b.setAttribute("role", "radio");
+      b.addEventListener("click", () => { if ((get() || "all") !== value) { set(value); paint(); } });
+      return b;
+    });
+    function paint() {
+      const v = get() || "all";
+      btns.forEach((b, k) => { const on = POSITIONS[k][0] === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+    }
+    box.append(...btns);
+    paint();
+    return box;
+  }
+
   function card(player) {
     const isKeeper = player.role === "goalkeeper";
     let article = null;
@@ -294,6 +317,7 @@
         () => player.key_player,
         (v) => { player.key_player = v; article.classList.toggle("key", v); scheduleSave(); },
       ));
+      head.append(positionPicker(() => player.position, (v) => { player.position = v; scheduleSave(); }));
     }
     head.append(del);
 
@@ -477,6 +501,11 @@
       title: p.guest ? guestTitle(p) : "In the Players list",
     }, [el("span", { className: "pname", textContent: displayName(p), dir: "auto" })]);
     node.dataset.id = id;
+    if (p.position === "attack" || p.position === "defense") node.append(el("span", {
+      className: "pos-tag " + p.position,
+      textContent: p.position === "attack" ? "ATT" : "DEF",
+      title: p.position === "attack" ? "Attack only" : "Defense only",
+    }));
     node.append(miniStatsEl(p));
     if (p.key_player) node.append(el("span", { className: "star", title: "Key player", textContent: "⭐" }));
     node.append(el("span", {
@@ -490,13 +519,16 @@
   const STAT_LABEL = { attack: "ATK", defense: "DEF", physicality: "PHY", selfishness: "SELF" };
   const fmt = (v) => (v == null ? "–" : v.toFixed(1));
 
-  function teamStatsEl(members) {
+  function teamStatsEl(members, showPos) {
     const d = TeamOptimizer.describe([members.map(personById).filter(Boolean)]).teams[0];
     const box = el("div", { className: "team-stats", title: "Team average of each stat (only scores that are set)" });
     TeamOptimizer.STATS.forEach((s) => box.append(el("span", {
       className: "tstat" + (s === "selfishness" ? " neg" : ""),
     }, [el("b", { textContent: STAT_LABEL[s] }), ` ${fmt(d.means[s])}`])));
     box.append(el("span", { className: "tstat key", title: "Key players in this team", textContent: `⭐ ${d.keys}` }));
+    if (showPos) box.append(el("span", {
+      className: "tstat pos", title: "Attack-only / defense-only players in this team",
+    }, [el("b", { textContent: "ATT/DEF" }), ` ${d.attackers}/${d.defenders}`]));
     return box;
   }
 
@@ -593,6 +625,9 @@
     const everyone = teams.flat().map(personById).filter(Boolean);
     const tempN = everyone.filter((p) => p.guest).length;
     const keyN = everyone.filter((p) => p.key_player).length;
+    const attN = everyone.filter((p) => p.position === "attack").length;
+    const defN = everyone.filter((p) => p.position === "defense").length;
+    const showPos = attN + defN > 0;
     msg.append(el("div", { className: "legend" }, [
       el("span", { className: "pill saved", textContent: "in list" }),
       ` ${everyone.length - tempN} in the Players list`,
@@ -600,6 +635,10 @@
       ` ${tempN} temporary (not saved)`,
       el("span", { className: "star", textContent: "⭐" }),
       ` ${keyN} key player${keyN === 1 ? "" : "s"}`,
+      ...(showPos ? [
+        el("span", { className: "pos-tag attack", textContent: "ATT" }), ` ${attN} attack only`,
+        el("span", { className: "pos-tag defense", textContent: "DEF" }), ` ${defN} defense only`,
+      ] : []),
     ]));
 
     msg.append(scoreboardEl());
@@ -611,7 +650,7 @@
           el("span", { className: "tname", textContent: `Team ${t + 1} · ${c.name}` }),
           el("span", { className: "tcount", textContent: members.length }),
         ]),
-        teamStatsEl(members),
+        teamStatsEl(members, showPos),
         el("ul", {}, members.map((id) => personEl(id))),
       ]);
       if (!members.length) team.querySelector("ul").append(el("li", { className: "drop-hint", textContent: "Drop a player here" }));
@@ -629,6 +668,7 @@
         if (g[st] == null) g[st] = st !== "selfishness" && had != null ? had : GUEST_DEFAULTS[st];
       });
       delete g.overall;
+      if (!g.position) g.position = "all";
     });
   }
 
@@ -642,6 +682,7 @@
     $("#guestBody").replaceChildren(scoreEditor(
       g, changed,
       keyButton(() => g.key_player, (v) => { g.key_player = v; changed(); }),
+      positionPicker(() => g.position, (v) => { g.position = v; changed(); }),
     ));
     guestDialog.showModal();
   }
@@ -758,7 +799,7 @@
   let parseTimer = null;
 
   function override(name) {
-    if (!overrides[name]) overrides[name] = { matchId: null, save: false, open: false, key: false, scores: Object.assign({}, GUEST_DEFAULTS) };
+    if (!overrides[name]) overrides[name] = { matchId: null, save: false, open: false, key: false, position: "all", scores: Object.assign({}, GUEST_DEFAULTS) };
     return overrides[name];
   }
   // ---- temporary players: their stats for today (defaults 6 / 6 / 6 and selfishness 1), never saved ----
@@ -766,7 +807,7 @@
   const statsSummary = (scores) => TeamOptimizer.STATS.map((st) => `${STAT_ICON[st]}${scores[st]}`).join("  ");
 
   // `scores` = object with attack / defense / physicality / selfishness (the override's scores, or the guest itself)
-  function scoreEditor(scores, onChange, keyBtn) {
+  function scoreEditor(scores, onChange, ...controls) {
     const reset = el("button", { type: "button", className: "link", textContent: "Reset to defaults" });
     const rows = PLAYER_STATS.map((st) => statRow(st, () => scores[st], (v) => {
       scores[st] = v == null ? GUEST_DEFAULTS[st] : v;      // clicking the same segment again = back to the default
@@ -783,7 +824,7 @@
     return el("div", { className: "score-editor" }, [
       el("p", { className: "muted small", textContent: "Today only, never saved. Starts at 6 for attack, defense and physicality and 1 for selfishness — change what you know." }),
       el("div", { className: "stat-rows" }, rows),
-      el("div", { className: "score-actions" }, [keyBtn, reset]),
+      el("div", { className: "score-actions" }, [...controls, reset]),
     ]);
   }
 
@@ -882,7 +923,8 @@
         badge.textContent = statsSummary(ov.scores) + (isDefaultStats(ov.scores) ? " · defaults" : "");
       };
       head.append(badge);
-      row.append(scoreEditor(ov.scores, paintBadge, keyButton(() => ov.key, (v) => { ov.key = v; })));
+      row.append(scoreEditor(ov.scores, paintBadge, keyButton(() => ov.key, (v) => { ov.key = v; }),
+        positionPicker(() => ov.position, (v) => { ov.position = v; })));
       paintBadge();
     } else if (i.status === "new") {
       row.append(el("p", { className: "muted small", textContent: "Will be added to the Players list without scores — set them later in the Players tab." }));
@@ -1038,7 +1080,7 @@
         continue;
       }
       // guest or unrecognized: plays today only; one-time scores live in memory/browser session, never in the CSV
-      const g = { id: "g" + newId(), name: i.name, role: "player", key_player: !!ov.key, guest: true };
+      const g = { id: "g" + newId(), name: i.name, role: "player", key_player: !!ov.key, position: ov.position || "all", guest: true };
       PLAYER_STATS.forEach((s) => { g[s] = ov.scores[s] == null ? null : ov.scores[s]; });
       guests[g.id] = g;
       ids.push(g.id);

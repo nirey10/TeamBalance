@@ -30,10 +30,11 @@ Typical flow:
 
 ### Data model (`data/players.csv`)
 
-`id,name,role,gk_goalkeeping,gk_foot,attack,defense,physicality,selfishness,key_player`
+`id,name,role,gk_goalkeeping,gk_foot,attack,defense,physicality,selfishness,key_player,position`
 
 - `role` = `player` | `goalkeeper`. Goalkeeper-only stats have the `gk_` prefix. Blank = unset (never stored as 0).
-- Scores 1–10. `key_player` is a boolean. **No "passing" stat** (removed on request).
+- Scores 1–10. `key_player` is a boolean. `position` = `all` (default, plays everywhere) | `attack` (attack only) | `defense` (defense only);
+  blank or unknown values read as `all`. All existing players were set to `all` when the column was added. **No "passing" stat** (removed on request).
 - `selfishness` is a *negative* trait (shown in red).
 - **There is no overall score per player.** Everything is shown and balanced per stat. (Removed on request: "it means nothing".)
 - **Temporary players** (guests, and unrecognized names played one-off) have the same four stats for today. They **start at attack 6,
@@ -61,6 +62,9 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
 - Dragging onto a person in a **full** team replaces (swaps) them; onto a team with room, the person joins it.
 - **Each person in the teams table** shows tiny chips next to the name: ⚔️ attack · 🛡️ defense · 💪 physicality · 🙋 selfishness, coloured
   by the score (selfishness in red); a missing score shows "–". Guests' chips are clickable (edit stats).
+- **Position**: Players tab cards have an *All · ⚔️ Attack only · 🛡️ Defense only* picker next to the key-player star (guests get it in the
+  create dialog and in their stats popup). In the teams table attack-only players show an orange **ATT** tag and defense-only a blue **DEF** tag;
+  when any are playing, each team header gets an *ATT/DEF* count column and the legend shows the totals.
 - Each team header shows the **averages** (ATK DEF PHY SELF) and the key-player count — never totals, so a team of 5 compares fairly with a team of 6.
 - **Scoreboard** (above the teams): only the **match level** — the average of (attack + defense + physicality)/3 over everybody playing (1–10) with a
   label (<3.5 Relaxed kickabout, <5 Casual, <6.5 Competitive, <8 High-level, else Elite) and a colour meter. This rating is used *only* here, never
@@ -68,7 +72,7 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
   those over everybody playing (always ≥ the normal level; shows how strong the players' strengths are, `TeamOptimizer.peak`, display only). Then four tiles show the **average of each stat** (ATK DEF PHY SELF, selfishness in red) over everybody playing (only set
   scores count, so a missing player never skews them). On the right an *evenness* badge from the biggest gap between two teams' averages in any stat (<0.7 very even, <1.2 fairly even, else
   uneven). People without stats are not counted (a warning says how many). It updates live when you edit the teams.
-- Players tab: rating bars 1–10 per stat, key-player toggle, delete asks for confirmation. No "make goalkeeper/player" buttons
+- Players tab: rating bars 1–10 per stat (selfishness is the same size as the others, only in red), key-player toggle, delete asks for confirmation. No "make goalkeeper/player" buttons
   (roles don't change).
 - Settings (teams count, team size) are saved to `data/settings.csv`.
 - **Layout of the Teams tab**: only *Settings* in the top bar; a big main **✨ Create teams** button right under it; the scoreboard; then
@@ -78,13 +82,13 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
 
 ## 5. Team balancing (summary — see OPTIMIZER.md)
 
-`cost = stat balance of the team AVERAGES (attack, defense, physicality, selfishness) + 1000 × key-player spread + 100 × team size`,
+`cost = stat balance of the team AVERAGES (attack, defense, physicality, selfishness) + 1000 × key-player spread + 500 × attack-only/defense-only spread + 100 × team size`,
 minimised by multi-seed local search (moves + swaps) with iterated shaking. Only averages are compared (a missing player does not matter).
 Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 
 ## 6. Testing
 
-- `node tests/optimizer.test.js` (or the `jsc` command in the README) — optimizer unit tests (key spread in 200+ scenarios,
+- `node tests/optimizer.test.js` (or the `jsc` command in the README) — optimizer unit tests (key spread in 200+ scenarios, attack-only/defense-only spread in 96 scenarios,
   brute-force optimum on small cases, averages-only / 17-player checks, Re-balance variety, edge cases, speed).
 - UI checks were done with headless Chrome against a **temporary copy** of the project (never against the real `data/`).
 - Gotchas: OneDrive may modify files ("changed on disk") — re-read before editing; the real server runs on port 8000.
@@ -106,6 +110,7 @@ Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 | **Dropped the overall score** per player and the "uniformity" cost term; the optimizer balances only the 4 stats; stats shown as tiny icon chips next to each name | the overall "means nothing"; stats are what matters and chips are space-efficient (supersedes the earlier overall/uniformity/scoreboard-totals ideas) |
 | Temporary players get default stats 6/6/6 and selfishness 1, editable (create dialog + click chips later) | the optimizer needs stats for everybody; sensible neutral defaults |
 | Scoreboard shows only the **match level** (average of attack/defense/physicality) + evenness badge | to anticipate how good the game will be; the only place a combined rating is used |
+| Per-player **position** (all / attack only / defense only); attack-only and defense-only players are spread evenly like key players (weight 500, below key players' 1000) | some players only attack or only defend; a team must not get all of them |
 | UI theme: neutral slate surfaces, one deep-teal accent (`--primary` #0f766e), navy scoreboard; team cards are white with the team colour as a 4px top bar + dot (instead of a fully coloured header); all colours are CSS variables in `:root` of `style.css` | a calmer, more professional look; team colours stay recognisable without dominating the page |
 
 ## 8. Backlog / ideas
