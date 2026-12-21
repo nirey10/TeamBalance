@@ -606,10 +606,10 @@
 
     teams.forEach((members, t) => {
       const c = teamStyle(t);
-      const team = el("div", { className: "team zone" }, [
-        el("h4", { style: `background:${c.bg};color:${c.fg}`, className: c.name === "White" ? "light" : "" }, [
-          el("span", { textContent: `Team ${t + 1} · ${c.name}` }),
-          el("span", { textContent: members.length }),
+      const team = el("div", { className: "team zone", style: `--team:${c.bg}` }, [
+        el("h4", { className: c.name === "White" ? "light" : "" }, [
+          el("span", { className: "tname", textContent: `Team ${t + 1} · ${c.name}` }),
+          el("span", { className: "tcount", textContent: members.length }),
         ]),
         teamStatsEl(members),
         el("ul", {}, members.map((id) => personEl(id))),

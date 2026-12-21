@@ -106,6 +106,7 @@ Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 | **Dropped the overall score** per player and the "uniformity" cost term; the optimizer balances only the 4 stats; stats shown as tiny icon chips next to each name | the overall "means nothing"; stats are what matters and chips are space-efficient (supersedes the earlier overall/uniformity/scoreboard-totals ideas) |
 | Temporary players get default stats 6/6/6 and selfishness 1, editable (create dialog + click chips later) | the optimizer needs stats for everybody; sensible neutral defaults |
 | Scoreboard shows only the **match level** (average of attack/defense/physicality) + evenness badge | to anticipate how good the game will be; the only place a combined rating is used |
+| UI theme: neutral slate surfaces, one deep-teal accent (`--primary` #0f766e), navy scoreboard; team cards are white with the team colour as a 4px top bar + dot (instead of a fully coloured header); all colours are CSS variables in `:root` of `style.css` | a calmer, more professional look; team colours stay recognisable without dominating the page |
 
 ## 8. Backlog / ideas
 
