@@ -73,10 +73,23 @@
     saveStatus.classList.toggle("error", isError);
   }
 
+  const API_VERSION = 3;   // must match API_VERSION in server.py; otherwise saving is blocked (fields could be lost)
   let version = null;      // version of players.csv this page is based on
   let saving = false;      // only one save request in flight at a time
   let dirty = false;
   let conflict = false;
+
+  // The page and the server are different versions: never save (an old server would drop fields such as "position").
+  function serverOutdated() {
+    conflict = true;
+    setStatus("⚠ Server is out of date — restart it", true);
+    ask({
+      title: "Restart the server",
+      message: "The server is running an older version of TeamBalance than this page, so changes are NOT being saved " +
+               "(it would lose fields like Attack only / Defense only). Stop server.py, start it again, then reload this page.",
+      yes: "Reload page", danger: false,
+    }).then((ok) => { if (ok) location.reload(); });
+  }
 
   function scheduleSave() {
     if (conflict) return;
@@ -92,8 +105,12 @@
       const res = await fetch("/api/players", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version, players: state.players }),
+        body: JSON.stringify({ version, api: API_VERSION, players: state.players }),
       });
+      if (res.status === 426) {
+        serverOutdated();
+        return;
+      }
       if (res.status === 409) {
         conflict = true;
         setStatus("⚠ List changed elsewhere — reload the page", true);
@@ -160,6 +177,7 @@
   //  PLAYERS TAB
   // =====================================================================
   function addPerson(role) {
+    clearSearch();                       // the new (still unnamed) card must be visible
     const p = newPerson(role);
     state.players.push(p);
     render(p.id);
@@ -292,7 +310,18 @@
     const name = el("input", {
       className: "name-input", type: "text", placeholder: "Name…", value: player.name, maxLength: 60, dir: "auto",
     });
+    // names must be unique: a name that is already taken is shown with a message and NOT saved until it is changed
+    const nameMsg = el("div", { className: "name-error", role: "alert", hidden: true });
     name.addEventListener("input", () => {
+      const typed = name.value.trim();
+      const clash = typed && state.players.find((p) => p !== player && p.name.trim().toLowerCase() === typed.toLowerCase());
+      name.classList.toggle("invalid", !!clash);
+      name.setAttribute("aria-invalid", clash ? "true" : "false");
+      nameMsg.hidden = !clash;
+      if (clash) {
+        nameMsg.textContent = `A ${clash.role === "goalkeeper" ? "goalkeeper" : "player"} named “${typed}” already exists — please choose a different name.`;
+        return;
+      }
       player.name = name.value;
       scheduleSave();
     });
@@ -331,7 +360,7 @@
     article = el("article", {
       className: "card" + (!isKeeper && player.key_player ? " key" : ""),
       dataset: { id: player.id },
-    }, [head, stats]);
+    }, [head, nameMsg, stats]);
     return article;
   }
 
@@ -350,6 +379,7 @@
     $("#keepersCount").textContent = keepers.length;
     $("#totalCount").textContent = state.players.length;
     renderSummary();
+    applySearch();
 
     if (focusId) {
       const c = document.querySelector(`[data-id="${focusId}"]`);
@@ -359,6 +389,54 @@
       }
     }
   }
+
+  // ---- live search by name: hides the cards that don't match (cards are not rebuilt, so edits in progress are kept) ----
+  const searchInput = $("#playerSearch");
+  const normName = (s) => s.normalize("NFKD").replace(/[\u0591-\u05C7\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  function applySearch() {
+    const q = normName(searchInput.value);
+    let shown = 0, total = 0;
+    [["#playersList", "#playersCount"], ["#keepersList", "#keepersCount"]].forEach(([listSel, countSel]) => {
+      const list = $(listSel);
+      const cards = [...list.querySelectorAll("article.card")];
+      let n = 0;
+      cards.forEach((c) => {
+        const p = state.players.find((x) => x.id === c.dataset.id);
+        const hit = !q || (p && normName(p.name).includes(q));
+        c.hidden = !hit;
+        if (hit) n++;
+      });
+      shown += n; total += cards.length;
+      $(countSel).textContent = q ? `${n} / ${cards.length}` : cards.length;
+      let none = list.querySelector(".no-match");
+      if (q && cards.length && !n) {
+        if (!none) { none = el("div", { className: "empty no-match" }); list.append(none); }
+        none.textContent = `No one matches “${searchInput.value.trim()}”`;
+      } else if (none) none.remove();
+    });
+    const count = $("#searchCount");
+    count.hidden = !q;
+    count.textContent = shown === 1 ? "1 match" : `${shown} matches`;
+    count.classList.toggle("zero", q && !shown);
+    $("#searchClear").hidden = !searchInput.value;
+    document.querySelector(".player-search").classList.toggle("active", !!q);
+  }
+  function clearSearch() { searchInput.value = ""; applySearch(); }
+  searchInput.addEventListener("input", applySearch);
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); clearSearch(); }
+    if (e.key === "Enter") {                             // jump to the first match
+      const first = document.querySelector("#tab-players article.card:not([hidden]) .name-input");
+      if (first) { first.closest("article").scrollIntoView({ block: "center", behavior: "smooth" }); }
+    }
+  });
+  $("#searchClear").addEventListener("click", () => { clearSearch(); searchInput.focus(); });
+  document.addEventListener("keydown", (e) => {          // "/" anywhere on the Players tab focuses the search
+    if (e.key !== "/" || $("#tab-players").hidden) return;
+    const t = e.target;
+    if (t.closest && t.closest("input, textarea, select, [contenteditable], dialog")) return;
+    e.preventDefault(); searchInput.focus(); searchInput.select();
+  });
 
   document.querySelectorAll("[data-add]").forEach((btn) =>
     btn.addEventListener("click", () => addPerson(btn.dataset.add))
@@ -614,9 +692,14 @@
     if (!teams) return;
 
     const sel = selectedId && personById(selectedId);
+    const touch = matchMedia("(hover: none), (pointer: coarse)").matches;     // phones: no drag & drop, tap instead
     msg.append(el("p", {
       className: "hint" + (sel ? " active" : ""),
-      textContent: sel
+      textContent: touch
+        ? (sel
+          ? `Selected ${displayName(sel)} — tap a player to swap with them, or tap a team's header to move there.`
+          : "Tap a player, then tap another player to swap them (or a team's header to move there).")
+        : sel
         ? `Selected ${displayName(sel)} — click a person to replace them (full team) or join their team, or click a team to move there.`
         : "Edit teams: drag a person onto someone — in a full team they replace each other, otherwise the person just joins that team. " +
           "Drop on a team's header to move there. You can also click a person, then click the target.",
@@ -1096,6 +1179,11 @@
   // =====================================================================
   //  INIT
   // =====================================================================
+  // installable web app: a service worker that keeps a copy of the page for when the network is slow / offline
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  }
+
   (async function init() {
     try {
       const res = await fetch("/api/state");
@@ -1104,6 +1192,7 @@
       version = data.version;
       state.settings = data.settings;
       setStatus("✓ All changes saved");
+      if (data.api !== API_VERSION) serverOutdated();
     } catch {
       setStatus("⚠ Could not load data", true);
     }

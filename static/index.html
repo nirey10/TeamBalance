@@ -2,8 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>TeamBalance</title>
+  <meta name="description" content="Balanced teams for the weekly game">
+  <meta name="theme-color" content="#0b1324">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TeamBalance">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -64,6 +73,13 @@
 
   <!-- ===================== PLAYERS TAB ===================== -->
   <main id="tab-players" class="page" hidden>
+    <div class="player-search" role="search">
+      <svg class="ps-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="playerSearch" type="search" placeholder="Search players by name…" autocomplete="off" spellcheck="false" dir="auto" aria-label="Search players by name">
+      <span id="searchCount" class="ps-count" hidden></span>
+      <button id="searchClear" class="ps-clear" type="button" title="Clear search (Esc)" aria-label="Clear search" hidden>✕</button>
+      <kbd class="ps-kbd" title="Press / to search">/</kbd>
+    </div>
     <div class="columns">
       <section class="column">
         <div class="column-head">

@@ -17,6 +17,20 @@ Created automatically in `data/` on first save:
 - `data/players.csv` – one row per person (`role` is `player` or `goalkeeper`; goalkeeper-only stats are the `gk_` columns; player stats are `attack`, `defense`, `physicality`, `selfishness` + `key_player` + `position` (`all` / `attack` = attack only / `defense` = defense only); blank = unset)
 - `data/settings.csv` – number of teams and players per team
 
+## On your phone (installable web app)
+
+The UI adapts to phones (one column, scoreboard tiles in a row, Re-balance / Copy in a bar fixed to the bottom, dialogs as bottom
+sheets, tap a player then tap another to swap). It is also an installable web app (`static/manifest.webmanifest`, icons in
+`static/icons/`, service worker `static/sw.js`).
+
+1. Start the server so the phone can reach it (same Wi-Fi): `HOST=0.0.0.0 python3 server.py` — it prints the address to open,
+   e.g. `http://192.168.1.20:8000`. (No login: anyone on that network can edit. macOS may ask to allow Python through the firewall.)
+2. Open that address on the phone, then **iPhone (Safari)**: Share → *Add to Home Screen*; **Android (Chrome)**: ⋮ → *Add to Home screen* / *Install app*.
+3. It opens full screen with its own icon. The computer must be on and the server running.
+
+Offline caching (service worker) only works over HTTPS or on `localhost`; on plain `http://<lan-ip>` the app still installs and runs,
+it just needs the server. To use it from anywhere, host it with HTTPS (see the deployment notes in `docs/PROJECT.md`).
+
 ## Team balancing (`static/optimizer.js`)
 
 > Full explanation, notation, worked example and tuning table: [docs/OPTIMIZER.md](docs/OPTIMIZER.md).

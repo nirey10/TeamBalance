@@ -2,6 +2,7 @@
 """TeamBalance - tiny web server using CSV files as the database.
 
 Run:  python3 server.py   then open http://127.0.0.1:8000
+      HOST=0.0.0.0 python3 server.py   also reachable from a phone on the same Wi-Fi (no login: anyone on the network can edit)
 No third-party dependencies required.
 """
 import contextlib
@@ -10,6 +11,7 @@ import hashlib
 import io
 import json
 import mimetypes
+import socket
 import os
 import sys
 import tempfile
@@ -44,8 +46,13 @@ CSV_COLUMN = {"goalkeeping": "gk_goalkeeping", "foot": "gk_foot"}
 SCORE_FIELDS = ["goalkeeping", "foot", "attack", "defense", "physicality", "selfishness"]
 DEFAULT_SETTINGS = {"num_teams": 2, "team_size": 5}
 POSITIONS = ("all", "attack", "defense")
+# Bump whenever the player fields change. The page refuses to save when the server reports another number
+# (an old server would silently drop fields it doesn't know, e.g. "position").
+API_VERSION = 3
 
 _thread_lock = threading.RLock()
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("text/javascript", ".js")
 
 
 @contextlib.contextmanager
@@ -84,6 +91,18 @@ def clean_position(value):
     """'attack' / 'defense' = plays only there; anything else (blank, old CSVs) = 'all'."""
     v = str(value or "").strip().lower()
     return v if v in POSITIONS else "all"
+
+
+def duplicate_name(players):
+    """First name used by two people (trimmed, case-insensitive; blank names are ignored), else None."""
+    seen = set()
+    for p in players:
+        name = str((p or {}).get("name") or "").strip()
+        key = name.casefold()
+        if key and key in seen:
+            return name
+        seen.add(key)
+    return None
 
 
 def clean_player(raw):
@@ -213,7 +232,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             with storage_lock():
                 players, version = load_players_versioned()
-                return self._send_json({"players": players, "version": version, "settings": load_settings()})
+                return self._send_json({"players": players, "version": version, "settings": load_settings(),
+                                        "api": API_VERSION})
         self._serve_static(path)
 
     def do_PUT(self):
@@ -223,6 +243,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/players":
                 if not isinstance(payload, dict) or not isinstance(payload.get("players"), list):
                     raise ValueError("expected {version, players}")
+                if payload.get("api") != API_VERSION:
+                    return self._send_json({"error": "outdated", "api": API_VERSION}, 426)
+                dup = duplicate_name(payload["players"])
+                if dup:
+                    raise ValueError(f"a player named '{dup}' already exists")
                 with storage_lock():
                     # Reject writes based on an out-of-date copy (changed by another tab / the import tool).
                     if payload.get("version") != players_version():
@@ -275,13 +300,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def lan_ip():
+    """This computer's address on the local network (for opening the app from a phone)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
 def main():
     with storage_lock():   # make sure data/settings.csv exists from the first run
         if not os.path.exists(SETTINGS_CSV):
             save_settings(load_settings())
     port = int(os.environ.get("PORT", sys.argv[1] if len(sys.argv) > 1 else 8000))
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    host = os.environ.get("HOST", "127.0.0.1")
+    httpd = ThreadingHTTPServer((host, port), Handler)
     print("TeamBalance running at http://127.0.0.1:%d  (Ctrl+C to stop)" % port)
+    if host in ("0.0.0.0", ""):
+        print("On your phone (same Wi-Fi): http://%s:%d" % (lan_ip(), port))
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

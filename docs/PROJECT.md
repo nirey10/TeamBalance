@@ -26,7 +26,7 @@ Typical flow:
   cross-process file lock (`data/.lock`), and the client sends the version it saw (409 if stale) so parallel edits can't
   silently overwrite each other. The server re-reads the CSV on every request.
 - Browser `localStorage` keeps UI state only: current tab, last pasted text, current teams/guests (`teambalance.*`).
-- Restart is needed after changing `server.py`/`listparse.py`; for `static/` files a page refresh is enough.
+- Restart is needed after changing `server.py`/`listparse.py` (the page warns and stops saving if the server is an older version); for `static/` files a page refresh is enough.
 
 ### Data model (`data/players.csv`)
 
@@ -72,6 +72,19 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
   those over everybody playing (always ≥ the normal level; shows how strong the players' strengths are, `TeamOptimizer.peak`, display only). Then four tiles show the **average of each stat** (ATK DEF PHY SELF, selfishness in red) over everybody playing (only set
   scores count, so a missing player never skews them). On the right an *evenness* badge from the biggest gap between two teams' averages in any stat (<0.7 very even, <1.2 fairly even, else
   uneven). People without stats are not counted (a warning says how many). It updates live when you edit the teams.
+- **Phones / web app**: under 640px wide the layout becomes one column; scoreboard levels side by side and the 4 stat tiles in one row;
+  Re-balance + Copy become a bar fixed to the bottom (safe-area aware); team rows are taller and hide the "in list" pill (only "temp" shows);
+  player cards put name + delete on top, then key player + position; dialogs are bottom sheets with sticky buttons; all inputs are 16px
+  (no iPhone zoom). On touch screens the hint says *tap a player, then tap another* (drag & drop doesn't work on phones).
+  Installable: `manifest.webmanifest`, icons (`static/icons/`, ⚽ on navy, incl. maskable + apple-touch), iOS meta tags, `sw.js`
+  (network first; caches only the app files, never `/api/`). `HOST=0.0.0.0 python3 server.py` makes it reachable from a phone on the same Wi-Fi.
+- **Player search** (top of the Players tab): filters the player and goalkeeper cards by name *while typing* (substring, ignores case, extra
+  spaces and Hebrew vowel marks). Shows "N matches", the column counts become "shown / total", and a "No one matches" note appears in an empty
+  column. `/` focuses it, Esc or ✕ clears it, Enter scrolls to the first match. Cards are only hidden, not rebuilt, so edits in progress
+  are kept; adding a player clears the search so the new card is visible.
+- **Names are unique** (trimmed, case-insensitive, players and goalkeepers together): typing a name that already exists on a card turns the
+  field red with a message ("A player named … already exists"); the field stays editable and that name is **not saved** until it is changed
+  (the last valid name is kept). The server also rejects a save with a duplicate name (HTTP 400), so the CSV can never get one.
 - Players tab: rating bars 1–10 per stat (selfishness is the same size as the others, only in red), key-player toggle, delete asks for confirmation. No "make goalkeeper/player" buttons
   (roles don't change).
 - Settings (teams count, team size) are saved to `data/settings.csv`.
@@ -111,6 +124,9 @@ Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 | Temporary players get default stats 6/6/6 and selfishness 1, editable (create dialog + click chips later) | the optimizer needs stats for everybody; sensible neutral defaults |
 | Scoreboard shows only the **match level** (average of attack/defense/physicality) + evenness badge | to anticipate how good the game will be; the only place a combined rating is used |
 | Per-player **position** (all / attack only / defense only); attack-only and defense-only players are spread evenly like key players (weight 500, below key players' 1000) | some players only attack or only defend; a team must not get all of them |
+| Duplicate player names are blocked (message on the card, not saved; server check too) | permanent names must be unique (the list parser matches people by name) |
+| Page ↔ server **API version check** (`API_VERSION` in `server.py` and `app.js`, now 3): if they differ the page shows "Server is out of date — restart it" and never saves; the server answers 426 to a save from another version. Bump both whenever player fields change | an old, still-running server silently dropped the new `position` field and wiped the attack/defense-only choices |
+| Mobile layout + installable web app (manifest, icons, service worker, `HOST` option) | the app is used from the phone during the week / at the pitch |
 | UI theme: neutral slate surfaces, one deep-teal accent (`--primary` #0f766e), navy scoreboard; team cards are white with the team colour as a 4px top bar + dot (instead of a fully coloured header); all colours are CSS variables in `:root` of `style.css` | a calmer, more professional look; team colours stay recognisable without dominating the page |
 
 ## 8. Backlog / ideas
