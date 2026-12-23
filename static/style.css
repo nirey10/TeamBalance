@@ -602,11 +602,15 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 
   /* players tab cards: name + delete on top, then key player + position */
   .card { padding: 12px; }
-  .card-head { gap: 8px; }
-  .card-head .name-input { order: 0; flex: 1 1 calc(100% - 52px); }
-  .card-head .icon-btn.danger { order: 1; }
-  .card-head .key-btn { order: 2; }
-  .card-head .pos-toggle { order: 3; flex: 1 1 auto; }
+  .card-meta { flex-direction: column; align-items: stretch; gap: 10px; }
+  .card-meta .meta-group { justify-content: space-between; }
+  .card-meta .meta-group + .meta-group { margin-left: 0; border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 10px; }
+  .card-meta .meta-group { gap: 8px; }
+  .card-meta .pos-toggle { min-width: 0; }
+  .card-meta .meta-group:last-child { flex-wrap: wrap; }
+  .card-meta .meta-group:last-child .pos-toggle { flex: 1 1 100%; }
+  .card-meta .pos-opt { min-width: 0; padding: 7px 4px; font-size: 12.5px; }
+  .card-meta .pos-toggle { flex: 1; }
   .pos-opt { flex: 1; padding: 6px 6px; font-size: 12px; text-align: center; }
   .stat-row { grid-template-columns: 84px 1fr 22px; gap: 8px; padding: 4px 2px; }
   .rating { height: 26px; }
@@ -623,4 +627,47 @@ html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
 /* iPhone zooms into inputs smaller than 16px: keep every field at 16px on phones */
 @media (max-width: 640px), (hover: none) {
   input, textarea, select, .player-search input, .field input, select.match { font-size: 16px; }
+}
+
+.column { min-width: 0; }
+
+/* =====================================================================
+   Player card (Players tab): header, settings row, stats
+   ===================================================================== */
+.card { padding: 16px 18px 14px; }
+.card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: nowrap; }
+.avatar { --h: 170; flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 18px; font-weight: 800; color: hsl(var(--h) 45% 30%); background: hsl(var(--h) 55% 92%);
+  box-shadow: inset 0 0 0 1px hsl(var(--h) 40% 82%); }
+.avatar.key { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #f59e0b; }
+.name-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.card .name-input { width: 100%; font-size: 19px; font-weight: 800; letter-spacing: -.01em; color: var(--text);
+  text-align: left; padding: 3px 8px; margin-left: -8px; border-radius: 8px; border: 1px solid transparent; background: transparent; }
+.card .name-input:hover { background: var(--surface-2); border-color: var(--border); }
+.card .name-input:focus { background: #fff; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+.card .name-input::placeholder { color: #94a3b8; font-weight: 600; }
+.card-sub { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.card .icon-btn.danger { flex: none; width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 10px; color: #94a3b8; }
+
+.card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 0; margin: 0 -18px 12px; padding: 10px 18px;
+  background: var(--surface-2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.meta-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.meta-group + .meta-group { margin-left: 18px; padding-left: 18px; border-left: 1px solid var(--border); }
+.meta-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.card-meta .key-btn { padding: 5px 12px; }
+
+.stats-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 2px 0 6px; }
+.card .stat-rows { gap: 4px 28px; }
+.card .stat-row { grid-template-columns: 96px 1fr 34px; padding: 5px 0; }
+.card .stat-label { font-size: 13.5px; color: var(--text-2); }
+.card .rating { height: 24px; gap: 4px; }
+.card .seg { border-radius: 5px; }
+.num { min-width: 30px; text-align: center; padding: 3px 0; border-radius: 8px; font-size: 13px;
+  background: color-mix(in srgb, var(--c) 14%, #fff); color: color-mix(in srgb, var(--c) 78%, #000); }
+.num.unset { background: #f1f5f9; color: #94a3b8; }
+@media (max-width: 640px) {
+  .card { padding: 14px; }
+  .card-meta { margin: 0 -14px 12px; padding: 10px 14px; flex-direction: column; align-items: stretch; }
+  .card .stat-row { grid-template-columns: 84px 1fr 32px; }
+  .card .name-input { font-size: 18px; }
 }

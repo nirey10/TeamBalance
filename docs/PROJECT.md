@@ -85,6 +85,9 @@ Implemented in `listparse.py`, shared by the server and the import tool; the ful
 - **Names are unique** (trimmed, case-insensitive, players and goalkeepers together): typing a name that already exists on a card turns the
   field red with a message ("A player named … already exists"); the field stays editable and that name is **not saved** until it is changed
   (the last valid name is kept). The server also rejects a save with a duplicate name (HTTP 400), so the CSV can never get one.
+- **Player card** (Players tab): header = initial avatar (colour from the name; gold ring for key players) + the name in large bold
+  (click to rename) with a subtitle ("Player · ⭐ Key player · Attack only") + delete icon; then a grey settings band with **Key player** and
+  **Position** as separate labelled groups (stacked on phones); then **Stats**: label | 10-segment bar | value in a coloured badge.
 - Players tab: rating bars 1–10 per stat (selfishness is the same size as the others, only in red), key-player toggle, delete asks for confirmation. No "make goalkeeper/player" buttons
   (roles don't change).
 - Settings (teams count, team size) are saved to `data/settings.csv`.

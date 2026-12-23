@@ -309,7 +309,23 @@
 
     const name = el("input", {
       className: "name-input", type: "text", placeholder: "Name…", value: player.name, maxLength: 60, dir: "auto",
+      title: "Click to rename",
     });
+    const avatar = el("span", { className: "avatar", ariaHidden: "true" });
+    const sub = el("span", { className: "card-sub" });
+    function paintIdentity() {
+      const n = name.value.trim();
+      avatar.textContent = n ? [...n][0] : "?";
+      let h = 0;
+      for (const ch of n) h = (h * 31 + ch.codePointAt(0)) % 360;
+      avatar.style.setProperty("--h", h);
+      avatar.classList.toggle("key", !isKeeper && !!player.key_player);
+      const bits = [isKeeper ? "Goalkeeper" : "Player"];
+      if (!isKeeper && player.key_player) bits.push("⭐ Key player");
+      if (!isKeeper && player.position === "attack") bits.push("Attack only");
+      if (!isKeeper && player.position === "defense") bits.push("Defense only");
+      sub.textContent = bits.join(" · ");
+    }
     // names must be unique: a name that is already taken is shown with a message and NOT saved until it is changed
     const nameMsg = el("div", { className: "name-error", role: "alert", hidden: true });
     name.addEventListener("input", () => {
@@ -323,10 +339,12 @@
         return;
       }
       player.name = name.value;
+      paintIdentity();
       scheduleSave();
     });
 
-    const del = el("button", { className: "icon-btn danger", type: "button", textContent: "🗑", title: "Remove" });
+    const del = el("button", { className: "icon-btn danger", type: "button", title: "Delete", ariaLabel: "Delete" });
+    del.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
     del.addEventListener("click", async () => {
       const who = player.name.trim() || "this " + (isKeeper ? "goalkeeper" : "player");
       const sure = await ask({
@@ -340,15 +358,31 @@
       scheduleSave();
     });
 
-    const head = el("div", { className: "card-head" }, [name]);
+    // header: avatar | big name (+ what kind of player, under it) | delete
+    const head = el("div", { className: "card-head" }, [
+      avatar,
+      el("div", { className: "name-col" }, [name, sub]),
+      del,
+    ]);
+
+    // settings row: key player on one side, position on the other, clearly apart
+    let meta = null;
     if (!isKeeper) {
-      head.append(keyButton(
-        () => player.key_player,
-        (v) => { player.key_player = v; article.classList.toggle("key", v); scheduleSave(); },
-      ));
-      head.append(positionPicker(() => player.position, (v) => { player.position = v; scheduleSave(); }));
+      meta = el("div", { className: "card-meta" }, [
+        el("div", { className: "meta-group" }, [
+          el("span", { className: "meta-label", textContent: "Key player" }),
+          keyButton(
+            () => player.key_player,
+            (v) => { player.key_player = v; article.classList.toggle("key", v); paintIdentity(); scheduleSave(); },
+          ),
+        ]),
+        el("div", { className: "meta-group" }, [
+          el("span", { className: "meta-label", textContent: "Position" }),
+          positionPicker(() => player.position, (v) => { player.position = v; paintIdentity(); scheduleSave(); }),
+        ]),
+      ]);
     }
-    head.append(del);
+    paintIdentity();
 
     const stats = el("div", { className: "stat-rows" });
     (isKeeper ? KEEPER_STATS : PLAYER_STATS).forEach((st) =>
@@ -360,7 +394,7 @@
     article = el("article", {
       className: "card" + (!isKeeper && player.key_player ? " key" : ""),
       dataset: { id: player.id },
-    }, [head, nameMsg, stats]);
+    }, [head, nameMsg, meta, el("div", { className: "stats-title", textContent: isKeeper ? "Goalkeeper stats" : "Stats" }), stats].filter(Boolean));
     return article;
   }
 
