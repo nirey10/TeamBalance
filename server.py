@@ -8,6 +8,7 @@ No third-party dependencies required.
 import contextlib
 import csv
 import hashlib
+import hmac
 import io
 import json
 import mimetypes
@@ -17,8 +18,9 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import listparse
 
@@ -51,6 +53,17 @@ POSITIONS = ("all", "attack", "defense")
 # Bump whenever the player fields change. The page refuses to save when the server reports another number
 # (an old server would silently drop fields it doesn't know, e.g. "position").
 API_VERSION = 3
+
+# Login (one shared account). Override with the TEAMBALANCE_USER / TEAMBALANCE_PASSWORD environment variables.
+AUTH_USER = os.environ.get("TEAMBALANCE_USER") or "nbz"
+AUTH_PASSWORD = os.environ.get("TEAMBALANCE_PASSWORD") or "nbz8080"
+SESSION_COOKIE = "tb_session"
+SESSION_DAYS = 365
+# Sessions are signed with a key derived from the credentials: changing the password logs everybody out.
+SESSION_KEY = hashlib.sha256(("teambalance\0%s\0%s" % (AUTH_USER, AUTH_PASSWORD)).encode("utf-8")).digest()
+# Reachable without logging in (the phone fetches the manifest/icons without cookies).
+PUBLIC_PATHS = {"/login", "/login.html", "/api/login", "/api/logout", "/api/health",
+                "/manifest.webmanifest", "/sw.js", "/favicon.ico"}
 
 _thread_lock = threading.RLock()
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -207,6 +220,28 @@ def save_settings(settings):
     return s
 
 
+# ---------- login ----------
+def make_session(now=None):
+    expires = int(now or time.time()) + SESSION_DAYS * 86400
+    sig = hmac.new(SESSION_KEY, str(expires).encode(), hashlib.sha256).hexdigest()
+    return "%d.%s" % (expires, sig)
+
+
+def valid_session(token, now=None):
+    try:
+        expires, sig = token.split(".", 1)
+        good = hmac.new(SESSION_KEY, expires.encode(), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig, good) and int(expires) > (now or time.time())
+    except (AttributeError, ValueError):
+        return False
+
+
+def check_credentials(user, password):
+    ok_user = hmac.compare_digest(str(user).strip().casefold().encode(), AUTH_USER.casefold().encode())
+    ok_pass = hmac.compare_digest(str(password).encode(), AUTH_PASSWORD.encode())
+    return ok_user and ok_pass
+
+
 # ---------- HTTP ----------
 class Handler(BaseHTTPRequestHandler):
     server_version = "TeamBalance/1.0"
@@ -223,6 +258,54 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _cookie(self, name):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key == name:
+                return value
+        return None
+
+    def _set_session_cookie(self, value, max_age):
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        self.send_header("Set-Cookie", "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s"
+                         % (SESSION_COOKIE, value, max_age, secure))
+
+    def _authorized(self, path):
+        """True if the request may go on; otherwise answers 401 (API) or redirects to the login page."""
+        if path in PUBLIC_PATHS or path.startswith("/icons/") or valid_session(self._cookie(SESSION_COOKIE)):
+            return True
+        if path.startswith("/api/"):
+            self._send_json({"error": "login required"}, 401)
+        else:
+            self.send_response(302)
+            self.send_header("Location", "/login?next=" + quote(self.path, safe=""))
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        return False
+
+    def _login(self, payload):
+        payload = payload if isinstance(payload, dict) else {}
+        if not check_credentials(payload.get("user", ""), payload.get("password", "")):
+            time.sleep(1)   # slows down password guessing
+            return self._send_json({"error": "Wrong username or password"}, 401)
+        body = json.dumps({"ok": True}).encode("utf-8")
+        self.send_response(200)
+        self._set_session_cookie(make_session(), SESSION_DAYS * 86400)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _logout(self):
+        self.send_response(200)
+        self._set_session_cookie("", 0)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
     def _read_json(self):
         length = int(self.headers.get("Content-Length") or 0)
         if length > 5 * 1024 * 1024:
@@ -231,6 +314,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if not self._authorized(path):
+            return
+        if path == "/login" and valid_session(self._cookie(SESSION_COOKIE)):
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/api/health":
             return self._send_json({"ok": True})
         if path == "/api/state":
@@ -242,6 +333,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         path = urlparse(self.path).path
+        if not self._authorized(path):
+            return
         try:
             payload = self._read_json()
             if path == "/api/players":
@@ -270,8 +363,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if not self._authorized(path):
+            return
         try:
             payload = self._read_json()
+            if path == "/api/login":
+                return self._login(payload)
+            if path == "/api/logout":
+                return self._logout()
             if path == "/api/parse":
                 text = payload.get("text") if isinstance(payload, dict) else None
                 if not isinstance(text, str):
@@ -289,6 +388,8 @@ class Handler(BaseHTTPRequestHandler):
     def _serve_static(self, path):
         if path in ("", "/"):
             path = "/index.html"
+        elif path == "/login":
+            path = "/login.html"
         full = os.path.realpath(os.path.join(STATIC_DIR, path.lstrip("/")))
         if not full.startswith(os.path.realpath(STATIC_DIR) + os.sep) or not os.path.isfile(full):
             self.send_error(404, "Not found")

@@ -6,5 +6,5 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# deployment secrets (see .env.example)
+# local environment overrides
 .env

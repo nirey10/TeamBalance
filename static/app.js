@@ -1,6 +1,17 @@
 (() => {
   "use strict";
 
+  // Session expired / logged out: any API call answers 401 -> go to the login page (and come back here after).
+  const rawFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const res = await rawFetch(...args);
+    if (res.status === 401) {
+      location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search);
+      return new Promise(() => {});
+    }
+    return res;
+  };
+
   const PLAYER_STATS = ["attack", "defense", "physicality", "selfishness"];
   const KEEPER_STATS = ["goalkeeping", "foot"];
   const STAT_LABELS = { goalkeeping: "Goalkeeping", foot: "Foot" };
@@ -1214,6 +1225,11 @@
   //  INIT
   // =====================================================================
   // installable web app: a service worker that keeps a copy of the page for when the network is slow / offline
+  document.getElementById("logoutBtn").addEventListener("click", async () => {
+    await rawFetch("/api/logout", { method: "POST" }).catch(() => {});
+    location.href = "/login";
+  });
+
   if ("serviceWorker" in navigator && window.isSecureContext) {
     window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
   }

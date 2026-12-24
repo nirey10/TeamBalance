@@ -1,6 +1,6 @@
 // TeamBalance service worker: network first (always the newest version when online), the cached copy only when offline.
 // The API (/api/...) is never cached: player data always comes from the server.
-const CACHE = "teambalance-v1";
+const CACHE = "teambalance-v2";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/optimizer.js", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -19,7 +19,8 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+        // never cache the login redirect as the app page
+        if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return res;
       })
       .catch(() => caches.match(e.request).then((hit) => hit || caches.match("/index.html")))

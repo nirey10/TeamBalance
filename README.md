@@ -33,17 +33,20 @@ it just needs the server. To use it from anywhere, host it with HTTPS (see below
 
 ## Deploy on a server (Docker)
 
-`docker-compose.yml` runs the app plus [Caddy](https://caddyserver.com) in front of it (automatic HTTPS + a username/password).
-On a VM with Docker and ports 80/443 open:
-
 ```bash
 git clone https://github.com/nirey10/TeamBalance.git && cd TeamBalance
-cp .env.example .env     # DOMAIN (e.g. <ip-with-dashes>.sslip.io if you only have a public IP), AUTH_USER, AUTH_HASH
-docker compose up -d --build
+sudo docker compose up -d --build
 ```
 
-Data lives in the Docker volume `teambalance-data` (seeded from `data/` on first start). Full guide — public IP vs domain,
-updates, backups, importing lists on the server: [`docs/DEPLOY.md`](docs/DEPLOY.md).
+Then open `http://<server-ip>` (port 80) and log in with **nbz / nbz8080** (change it with `TEAMBALANCE_USER` /
+`TEAMBALANCE_PASSWORD` in `docker-compose.yml`). Data lives in the Docker volume `teambalance-data`. Updates, backups and
+importing lists on the server: [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
+## Login
+
+Every page and API call needs a login (`static/login.html`, checked in `server.py`), locally too. Default **nbz / nbz8080**,
+override with the `TEAMBALANCE_USER` / `TEAMBALANCE_PASSWORD` environment variables. A successful login sets a signed
+`tb_session` cookie for one year; *Log out* is in the top bar.
 
 ## Team balancing (`static/optimizer.js`)
 

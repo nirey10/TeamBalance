@@ -1,43 +1,18 @@
-# TeamBalance on a server:  cp .env.example .env  (edit it)  then  docker compose up -d --build
-# Full guide: docs/DEPLOY.md
+# TeamBalance on a server:  docker compose up -d --build   then open http://<server-ip>
+# Login: nbz / nbz8080 (change with TEAMBALANCE_USER / TEAMBALANCE_PASSWORD below). Guide: docs/DEPLOY.md
 services:
   app:
     build: .
     image: teambalance:latest
     restart: unless-stopped
-    environment:
-      TZ: ${TZ:-Asia/Jerusalem}
-    volumes:
-      - teambalance-data:/data          # players.csv + settings.csv: survives rebuilds and restarts
-    expose:
-      - "8000"                          # only reachable through Caddy, not from the internet directly
-    logging:
-      driver: json-file
-      options: { max-size: "5m", max-file: "3" }
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    depends_on:
-      app:
-        condition: service_healthy
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
-      AUTH_USER: ${AUTH_USER:?set AUTH_USER in .env}
-      AUTH_HASH: ${AUTH_HASH:?set AUTH_HASH in .env (see docs/DEPLOY.md)}
+      - "80:8000"                      # http://<server-ip>  (use "8000:8000" for http://<server-ip>:8000)
     volumes:
-      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data                # HTTPS certificates
-      - caddy-config:/config
-    logging:
-      driver: json-file
-      options: { max-size: "5m", max-file: "3" }
+      - teambalance-data:/data         # players.csv + settings.csv: survives restarts, rebuilds and updates
+    environment:
+      TZ: Asia/Jerusalem
+      # TEAMBALANCE_USER: nbz
+      # TEAMBALANCE_PASSWORD: nbz8080
 
 volumes:
   teambalance-data:
-  caddy-data:
-  caddy-config:
