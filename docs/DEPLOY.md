@@ -28,6 +28,12 @@ sudo docker compose cp app:/data/players.csv ./backup-players.csv    # backup
 sudo docker compose cp ./backup-players.csv app:/data/players.csv    # restore, then refresh the page
 ```
 
+Save the server's data into git (copies `/data/*.csv` from the container into `data/`, commits and pushes if anything
+changed; `--no-push` to only commit; the VM needs push access to the GitHub repo):
+```bash
+tools/save_data_to_git.sh
+```
+
 Import a pasted WhatsApp list into the permanent players:
 ```bash
 sudo docker compose exec -T app python tools/import_players.py <<'EOF'
