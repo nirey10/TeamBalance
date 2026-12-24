@@ -5,3 +5,6 @@ data/.lock
 __pycache__/
 *.pyc
 .DS_Store
+
+# deployment secrets (see .env.example)
+.env

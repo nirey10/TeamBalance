@@ -29,7 +29,21 @@ sheets, tap a player then tap another to swap). It is also an installable web ap
 3. It opens full screen with its own icon. The computer must be on and the server running.
 
 Offline caching (service worker) only works over HTTPS or on `localhost`; on plain `http://<lan-ip>` the app still installs and runs,
-it just needs the server. To use it from anywhere, host it with HTTPS (see the deployment notes in `docs/PROJECT.md`).
+it just needs the server. To use it from anywhere, host it with HTTPS (see below).
+
+## Deploy on a server (Docker)
+
+`docker-compose.yml` runs the app plus [Caddy](https://caddyserver.com) in front of it (automatic HTTPS + a username/password).
+On a VM with Docker and ports 80/443 open:
+
+```bash
+git clone https://github.com/nirey10/TeamBalance.git && cd TeamBalance
+cp .env.example .env     # DOMAIN (e.g. <ip-with-dashes>.sslip.io if you only have a public IP), AUTH_USER, AUTH_HASH
+docker compose up -d --build
+```
+
+Data lives in the Docker volume `teambalance-data` (seeded from `data/` on first start). Full guide — public IP vs domain,
+updates, backups, importing lists on the server: [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Team balancing (`static/optimizer.js`)
 

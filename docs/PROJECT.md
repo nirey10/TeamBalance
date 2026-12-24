@@ -131,6 +131,7 @@ Defaults live in `TeamOptimizer.DEFAULTS` in `static/optimizer.js`.
 | Page ↔ server **API version check** (`API_VERSION` in `server.py` and `app.js`, now 3): if they differ the page shows "Server is out of date — restart it" and never saves; the server answers 426 to a save from another version. Bump both whenever player fields change | an old, still-running server silently dropped the new `position` field and wiped the attack/defense-only choices |
 | Mobile layout + installable web app (manifest, icons, service worker, `HOST` option) | the app is used from the phone during the week / at the pitch |
 | UI theme: neutral slate surfaces, one deep-teal accent (`--primary` #0f766e), navy scoreboard; team cards are white with the team colour as a 4px top bar + dot (instead of a fully coloured header); all colours are CSS variables in `:root` of `style.css` | a calmer, more professional look; team colours stay recognisable without dominating the page |
+| **Docker deployment**: `app` container (`server.py`, non-root, data in volume `/data` via `TEAMBALANCE_DATA_DIR`, seeded once from the repo's `data/`, `/api/health`, clean SIGTERM) + `caddy` container (auto HTTPS, basic auth except manifest/icons). Bare public IP → use `<ip>.sslip.io` for real HTTPS. Guide: `docs/DEPLOY.md` | run it on a VM reachable from anywhere; the app has no login so the proxy adds one; no code changes or extra dependencies needed |
 
 ## 8. Backlog / ideas
 

@@ -1,0 +1,43 @@
+# TeamBalance on a server:  cp .env.example .env  (edit it)  then  docker compose up -d --build
+# Full guide: docs/DEPLOY.md
+services:
+  app:
+    build: .
+    image: teambalance:latest
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Jerusalem}
+    volumes:
+      - teambalance-data:/data          # players.csv + settings.csv: survives rebuilds and restarts
+    expose:
+      - "8000"                          # only reachable through Caddy, not from the internet directly
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      AUTH_USER: ${AUTH_USER:?set AUTH_USER in .env}
+      AUTH_HASH: ${AUTH_HASH:?set AUTH_HASH in .env (see docs/DEPLOY.md)}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data                # HTTPS certificates
+      - caddy-config:/config
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+volumes:
+  teambalance-data:
+  caddy-data:
+  caddy-config:

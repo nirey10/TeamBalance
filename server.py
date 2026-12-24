@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import mimetypes
+import signal
 import socket
 import os
 import sys
@@ -28,7 +29,8 @@ except ImportError:  # pragma: no cover (Windows)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
-DATA_DIR = os.path.join(BASE_DIR, "data")
+# Where the CSVs live. Docker sets TEAMBALANCE_DATA_DIR=/data (a persistent volume); locally it is ./data.
+DATA_DIR = os.environ.get("TEAMBALANCE_DATA_DIR") or os.path.join(BASE_DIR, "data")
 LOCK_FILE = os.path.join(DATA_DIR, ".lock")
 PLAYERS_CSV = os.path.join(DATA_DIR, "players.csv")
 SETTINGS_CSV = os.path.join(DATA_DIR, "settings.csv")
@@ -229,6 +231,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/health":
+            return self._send_json({"ok": True})
         if path == "/api/state":
             with storage_lock():
                 players, version = load_players_versioned()
@@ -317,6 +321,10 @@ def main():
     port = int(os.environ.get("PORT", sys.argv[1] if len(sys.argv) > 1 else 8000))
     host = os.environ.get("HOST", "127.0.0.1")
     httpd = ThreadingHTTPServer((host, port), Handler)
+    # "docker stop" sends SIGTERM; as PID 1 Python would ignore it, so stop cleanly (writes are atomic anyway)
+    def stop(_signum, _frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
     print("TeamBalance running at http://127.0.0.1:%d  (Ctrl+C to stop)" % port)
     if host in ("0.0.0.0", ""):
         print("On your phone (same Wi-Fi): http://%s:%d" % (lan_ip(), port))
